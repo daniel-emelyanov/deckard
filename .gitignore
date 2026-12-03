@@ -221,3 +221,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Deckard - IDE
+.idea/
+.vscode/
+
+# Deckard - Credentials and secrets
+.env
+.env.*
+!.env.example
+credentials.json
+token.json
+*.pem
+*.key
+
+# Deckard - Email data privacy
+*.eml
+data/raw/
+
+# Allow synthetic email test fixtures
+!tests/fixtures/*.eml
