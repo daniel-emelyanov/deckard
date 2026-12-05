@@ -89,6 +89,7 @@ file bytes -> parser.parse_email -> ParsedEmail -> engine.analyze (6 analyzers, 
 | `deckard/scoring.py` | weights, thresholds, override, policy validation, data sufficiency |
 | `deckard/history.py` | scan history (SQLite) |
 | `deckard/web.py` | FastAPI app, upload limits, security headers |
+| `deckard/templates/`, `deckard/static/` | server-rendered UI: base layout, scan page, report, history; one CSS file, one small JS file (drag-and-drop, loading state) |
 | `deckard/cli.py` | command line |
 | `deckard/data/*.json` | brands, content patterns, extensions, shorteners, malicious list, thresholds |
 

@@ -74,3 +74,18 @@ Severity is informational only and never changes the score.
 | E8 | History stores a summary per scan (time, file name, sender, subject, score, verdict, triggering rules), truncated to 200 chars. Never the body. The result page shows how many times the same sender was scanned and flagged before. | Interpretation of "History Of Actions". |
 | E9 | History is SQLite now. The PostgreSQL/RDS path is **not written yet** (stage 5), because it cannot be tested without a database. SQL is kept portable. | Do not ship untested code paths. |
 | E10 | Dependencies: fastapi, uvicorn, jinja2, python-multipart (UI, required by the assignment), publicsuffixlist (RULES.md requires a PSL). Dev: pytest, httpx (TestClient). Everything else is stdlib. | Standard library first. |
+
+## Web UI (redesign)
+
+| # | Decision | Why |
+|---|---|---|
+| U1 | Server-rendered Jinja templates + one stylesheet (`static/style.css`) + one small script (`static/app.js`). No framework, no build step, no new dependency. | Easy to read and explain; nothing to install. |
+| U2 | CSP gains exactly `img-src 'self'` (logo) and `script-src 'self'` (app.js). Still no `unsafe-inline`/`unsafe-eval`, so no inline script **or inline style attribute** can run, including anything that slipped into the page from an email. A test checks this. | The logo and drag-and-drop need it; everything else stays as strict as before. |
+| U3 | The score gauge is inline SVG whose arc length is the SVG attribute `stroke-dasharray="<score> 100"` (with `pathLength="100"`), not a `style=` attribute. | Inline styles are blocked by the CSP; SVG presentation attributes are not. |
+| U4 | `web.analyzer_view()` maps each analyzer to a display state: *Indicators found*, *No indicators*, *Nothing to check* (every rule NOT_APPLICABLE, e.g. no attachments), *Partial*, *No data* (FAILED: every rule UNDETERMINED, e.g. headers of a .txt file), *Error*. | An analyzer that could not look must never look "clean". Presentation only; the backend statuses are unchanged and shown in the full rule list. |
+| U5 | `risk_tone()`: colour = risk level, except data sufficiency INSUFFICIENT is grey ("unknown"), and the report heading says "Insufficient data" while still showing the real engine verdict. | A zero score with no data is not a legitimate verdict. |
+| U6 | Every colour has a text label next to it (badge text, status text, rule status in caps). | Never rely on colour alone. |
+| U7 | Matched indicators are sorted by score contribution (largest first). Zero-weight matches are shown and marked "informational, adds no score". | Analysts read the strongest evidence first; nothing that matched is hidden. |
+| U8 | `app.js` uses `textContent` only, checks extension/size before upload (the server checks again), keeps only the first dropped file, and blocks a file dropped outside the drop zone from being opened by the browser. Without JS the form still works. | Hostile input; progressive enhancement. |
+| U9 | The "recent scans" table was removed from the scan page; it lives on the History page. | Keeps the entry page minimal. No data or behaviour was removed. |
+| U10 | The header shows the sheep from the original logo by framing the same image file in a 40px box (overflow hidden); the artwork is not edited or recoloured. The scan page shows the full logo. | One asset, no generated variants. |

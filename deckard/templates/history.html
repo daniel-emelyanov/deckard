@@ -1,8 +1,21 @@
 {% extends "base.html" %}
 {% block title %}History{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>Scan history</h1>
-  {% if scans %}{% include "_history_table.html" %}{% else %}<p>No scans yet.</p>{% endif %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Event log</p>
+    <h1 class="page-title">Scan history</h1>
+    <p class="page-meta">Latest {{ scans | length }} scan(s), newest first. Summaries only: email bodies are never stored.</p>
+  </div>
+  <div class="actions"><a class="btn btn-primary" href="/">New scan</a></div>
+</div>
+{% if scans %}
+  {% include "_history_table.html" %}
+{% else %}
+<section class="panel empty-state">
+  <p class="empty-title">No scans yet</p>
+  <p class="muted">Scanned emails appear here with their score and verdict.</p>
+  <a class="btn btn-primary" href="/">Scan an email</a>
 </section>
+{% endif %}
 {% endblock %}

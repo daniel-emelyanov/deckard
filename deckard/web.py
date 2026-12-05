@@ -9,6 +9,7 @@ is ever made clickable; logs carry scan id, size and verdict only, never email c
 
 import logging
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -18,9 +19,9 @@ from fastapi.templating import Jinja2Templates
 
 from deckard import history
 from deckard.data_files import config
-from deckard.engine import ENGINE_VERSION, report_to_dict, scan_bytes
-from deckard.models import RuleStatus
-from deckard.scoring import DEFAULT_POLICY
+from deckard.engine import ENGINE_VERSION, RULESET_VERSION, report_to_dict, scan_bytes
+from deckard.models import AnalysisStatus, AnalyzerResult, DataSufficiency, RuleStatus
+from deckard.scoring import DEFAULT_POLICY, SCORING_VERSION
 
 log = logging.getLogger("deckard")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -38,6 +39,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Deckard", version=ENGINE_VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")  # autoescape is on for .html
+templates.env.globals.update(engine_version=ENGINE_VERSION, ruleset_version=RULESET_VERSION,
+                             scoring_version=SCORING_VERSION)
+
+# Only our own files: the logo (img), static/app.js (script), static/style.css. No inline script
+# or style is allowed, so nothing that ends up in the page from an email can run or restyle it.
+CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; "
+       "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 
 
 @app.middleware("http")
@@ -47,9 +55,7 @@ async def limits_and_headers(request: Request, call_next):
     if length and length.isdigit() and int(length) > config()["max_upload_bytes"] + MULTIPART_OVERHEAD:
         return JSONResponse({"detail": "file too large"}, status_code=413)
     response = await call_next(request)
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-    )
+    response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = "DENY"
@@ -79,14 +85,59 @@ def run_scan(data: bytes, filename: str | None):
     return report, previous
 
 
+# ---------------------------------------------------------------- HTML presentation helpers
+
+
+@dataclass
+class AnalyzerView:
+    """One analyzer card on the report page. `state` drives the colour and is always shown as text."""
+
+    name: str
+    state: str  # flagged | clear | nothing | partial | unavailable | error
+    label: str
+    matched: int
+    decided: int  # rules that reached MATCHED or NOT_MATCHED
+    total: int
+
+
+def analyzer_view(result: AnalyzerResult) -> AnalyzerView:
+    """Map an analyzer result to a display state. "Nothing to check" and "no data" are kept apart
+    from "no indicators", so an analyzer that could not look is never shown as clean."""
+    statuses = [e.status for e in result.rule_evaluations]
+    matched = statuses.count(RuleStatus.MATCHED)
+    decided = matched + statuses.count(RuleStatus.NOT_MATCHED)
+    if result.error_message or RuleStatus.ERROR in statuses:
+        state, label = "error", "Error"
+    elif result.status == AnalysisStatus.FAILED:
+        state, label = "unavailable", "No data"
+    elif result.status == AnalysisStatus.PARTIAL:
+        state, label = "partial", "Partial"
+    elif decided == 0:
+        state, label = "nothing", "Nothing to check"
+    elif matched:
+        state, label = "flagged", "Indicators found"
+    else:
+        state, label = "clear", "No indicators"
+    return AnalyzerView(result.analyzer_name.value, state, label, matched, decided, len(statuses))
+
+
+def risk_tone(risk_level: str, data_sufficiency: str) -> str:
+    """CSS tone for a result: the risk level, or 'unknown' when there was no data to decide on."""
+    return "unknown" if data_sufficiency == DataSufficiency.INSUFFICIENT.value else risk_level
+
+
+templates.env.globals["risk_tone"] = risk_tone
+
+
 # ---------------------------------------------------------------- HTML
 
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
-        "scans": history.list_scans(10),
+        "max_bytes": config()["max_upload_bytes"],
         "max_kb": config()["max_upload_bytes"] // 1024,
+        "allowed": config()["allowed_extensions"],
     })
 
 
@@ -101,9 +152,13 @@ async def scan_page(request: Request, file: UploadFile = File(...)):
         (r.analyzer_name.value, e, DEFAULT_POLICY.weights[e.rule_id])
         for r in report.analyzer_results for e in r.rule_evaluations if e.status == RuleStatus.MATCHED
     ]
+    matched.sort(key=lambda m: -m[2])  # biggest score contribution first; stable within ties
+    risk = report.risk_assessment
     return templates.TemplateResponse(request, "result.html", {
         "report": report,
-        "risk": report.risk_assessment,
+        "risk": risk,
+        "tone": risk_tone(risk.risk_level.value, risk.data_sufficiency.value),
+        "analyzers": [analyzer_view(r) for r in report.analyzer_results],
         "matched": matched,
         "weights": DEFAULT_POLICY.weights,
         "previous": previous,

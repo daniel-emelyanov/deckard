@@ -3,17 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Deckard{% endblock %} · phishing detector</title>
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}Scan{% endblock %} · Deckard</title>
+  <link rel="icon" href="/static/deckard_logo.webp" type="image/webp">
   <link rel="stylesheet" href="/static/style.css">
 </head>
+{% set path = request.url.path %}
 <body>
-  <header>
-    <a class="brand" href="/">Deckard</a>
-    <nav><a href="/">Scan</a> <a href="/history">History</a></nav>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Deckard home">
+        <span class="brand-mark"><img src="/static/deckard_logo.webp" alt="" width="72" height="72"></span>
+        <span class="brand-name">DECKARD</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="/" {% if path != "/history" %}aria-current="page"{% endif %}>Scan</a>
+        <a href="/history" {% if path == "/history" %}aria-current="page"{% endif %}>History</a>
+      </nav>
+    </div>
   </header>
-  <main>
+  <main id="main" class="{% block main_class %}page{% endblock %}">
     {% block content %}{% endblock %}
   </main>
-  <footer>Rule-based, static analysis. A finding is a signal, not proof. Links in emails are never opened.</footer>
+  <footer class="footer">
+    <span class="mono">engine {{ engine_version }} · rules {{ ruleset_version }} · scoring {{ scoring_version }}</span>
+    <span>Rule-based static analysis. A finding is a signal, not proof. Links in emails are never opened.</span>
+  </footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,16 +1,26 @@
-<table>
-  <thead><tr><th>Time (UTC)</th><th>File</th><th>Sender</th><th>Subject</th><th>Score</th><th>Verdict</th><th>Data</th></tr></thead>
-  <tbody>
-  {% for s in scans %}
-    <tr>
-      <td>{{ s.created_at[:19] | replace("T", " ") }}</td>
-      <td>{{ s.filename or "-" }}</td>
-      <td>{{ s.sender or "-" }}</td>
-      <td>{{ s.subject or "-" }}</td>
-      <td>{{ s.score }}</td>
-      <td><span class="pill {{ s.verdict }}">{{ s.verdict | replace("_", " ") }}</span></td>
-      <td>{{ s.data_sufficiency }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="table-wrap panel panel-flush">
+  <table class="history">
+    <thead>
+      <tr>
+        <th scope="col">Time (UTC)</th><th scope="col">Sender</th><th scope="col">Subject</th>
+        <th scope="col" class="num">Score</th><th scope="col">Risk</th><th scope="col">Verdict</th>
+        <th scope="col">Data</th><th scope="col">File</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for s in scans %}
+      {% set tone = risk_tone(s.risk_level, s.data_sufficiency) %}
+      <tr>
+        <td class="mono nowrap">{{ s.created_at[:19] | replace("T", " ") }}</td>
+        <td class="mono clip" title="{{ s.sender or '' }}">{{ s.sender or "-" }}</td>
+        <td class="clip" title="{{ s.subject or '' }}">{{ s.subject or "-" }}</td>
+        <td class="mono num">{{ s.score }}</td>
+        <td><span class="badge tone-{{ tone }}"><span class="dot" aria-hidden="true"></span>{{ s.risk_level | upper }}</span></td>
+        <td class="nowrap">{{ s.verdict | replace("_", " ") }}</td>
+        <td class="mono nowrap{% if s.data_sufficiency != 'sufficient' %} warn-text{% endif %}">{{ s.data_sufficiency }}</td>
+        <td class="mono clip clip-sm muted">{{ s.filename or "-" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

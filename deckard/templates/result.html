@@ -1,75 +1,188 @@
 {% extends "base.html" %}
-{% block title %}Result{% endblock %}
+{% block title %}Report{% endblock %}
 {% block content %}
-<section class="card verdict {{ risk.verdict.value }}">
-  <h1>{{ risk.verdict.value | replace("_", " ") | upper }}</h1>
-  <p class="score">Risk {{ risk.risk_level.value | upper }} · score {{ risk.score }}/100 · {{ risk.decision_method.value | replace("_", " ") }}</p>
-  <p>{{ risk.explanation }}</p>
-  {% if risk.triggering_rule_ids %}<p>Triggering rules: {{ risk.triggering_rule_ids | join(", ") }}</p>{% endif %}
+{% set names = {"url": "URL"} %}
+{% set summary = report.analysis_summary %}
+{% set insufficient = risk.data_sufficiency.value == "insufficient" %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Analysis report</p>
+    <h1 class="page-title">Threat assessment</h1>
+    <p class="page-meta mono">scan {{ report.metadata.scan_id }} · {{ report.metadata.timestamp.strftime("%Y-%m-%d %H:%M:%S") }} UTC</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/">New scan</a>
+    <a class="btn" href="/history">History</a>
+  </div>
+</div>
+
+{# ------------------------------------------------ A. assessment #}
+<section class="panel assessment tone-{{ tone }}" aria-labelledby="verdict-title">
+  <div class="gauge" role="img" aria-label="Risk score {{ risk.score }} out of 100, risk level {{ risk.risk_level.value }}">
+    <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+      <circle class="gauge-track" cx="60" cy="60" r="52"/>
+      <circle class="gauge-value" cx="60" cy="60" r="52" pathLength="100"
+              stroke-dasharray="{{ risk.score }} 100" transform="rotate(-90 60 60)"/>
+    </svg>
+    <div class="gauge-label"><span class="gauge-score mono">{{ risk.score }}</span><span class="gauge-max mono">/ 100</span></div>
+  </div>
+
+  <div class="assessment-body">
+    {% if insufficient %}
+      <p class="eyebrow">Result</p>
+      <h2 class="verdict" id="verdict-title">Insufficient data</h2>
+      <p class="verdict-sub">The engine verdict is <strong>{{ risk.verdict.value | replace("_", " ") }}</strong>, but no rule could reach a decision, so it is not a reliable result.</p>
+    {% else %}
+      <p class="eyebrow">Verdict</p>
+      <h2 class="verdict" id="verdict-title">{{ risk.verdict.value | replace("_", " ") | capitalize }}</h2>
+    {% endif %}
+    <p class="explanation">{{ risk.explanation }}</p>
+
+    <dl class="facts">
+      <div><dt>Risk level</dt><dd><span class="badge tone-{{ tone }}"><span class="dot" aria-hidden="true"></span>{{ risk.risk_level.value | upper }}</span></dd></div>
+      <div><dt>Decision method</dt><dd class="mono">{{ risk.decision_method.value }}</dd></div>
+      <div><dt>Data sufficiency</dt><dd class="mono">{{ risk.data_sufficiency.value }}</dd></div>
+      <div><dt>Analysis duration</dt><dd class="mono">{{ "%.1f" | format(report.metadata.execution_time_ms) }} ms</dd></div>
+    </dl>
+  </div>
 </section>
 
+{% if risk.decision_method.value == "critical_override" %}
+<div class="callout tone-critical" role="note">
+  <strong>Critical override.</strong>
+  Rule <span class="mono">{{ risk.triggering_rule_ids | join(", ") }}</span> forces risk level CRITICAL and verdict PHISHING,
+  whatever the weighted score. The score ({{ risk.score }}) is kept for reference.
+</div>
+{% endif %}
+
 {% if risk.data_sufficiency.value != "sufficient" %}
-<section class="card warning">
+<div class="callout {{ 'tone-unknown' if insufficient else 'tone-medium' }}" role="note">
   <strong>Data sufficiency: {{ risk.data_sufficiency.value | upper }}.</strong>
   Some checks could not run (for example a plain-text file has no sender or header data), so a low score
   here does not mean the email is safe.
-</section>
+</div>
+{% elif risk.verdict.value == "likely_legitimate" %}
+<div class="callout" role="note">
+  No strong phishing indicators were found. A low score is not proof that the email is safe.
+</div>
 {% endif %}
 
-<section class="card">
-  <h2>Email</h2>
-  <dl>
-    <dt>File</dt><dd>{{ filename or "-" }}</dd>
-    <dt>Sender</dt><dd>{{ report.email_summary.sender or "-" }}</dd>
-    <dt>Subject</dt><dd>{{ report.email_summary.subject or "-" }}</dd>
-    <dt>Message-ID</dt><dd>{{ report.email_summary.message_id or "-" }}</dd>
-    <dt>Sender history</dt>
-    <dd>{% if report.email_summary.sender %}scanned {{ previous.previous_scans }} time(s) before, {{ previous.previous_flagged }} flagged{% else %}-{% endif %}</dd>
-  </dl>
+{# ------------------------------------------------ B. metrics #}
+<section class="metrics" aria-label="Summary metrics">
+  <div class="metric"><span class="metric-value mono">{{ summary.total_rules }}</span><span class="metric-label">Rules evaluated</span></div>
+  <div class="metric"><span class="metric-value mono{% if summary.matched %} is-hot{% endif %}">{{ summary.matched }}</span><span class="metric-label">Matched indicators</span></div>
+  <div class="metric"><span class="metric-value mono">{{ report.analyzer_results | selectattr("status", "equalto", "completed") | list | length }}<span class="metric-of">/ {{ report.analyzer_results | length }}</span></span><span class="metric-label">Analyzers completed</span></div>
+  <div class="metric"><span class="metric-value mono">{{ "%.1f" | format(report.metadata.execution_time_ms) }}<span class="metric-of">ms</span></span><span class="metric-label">Analysis duration</span></div>
 </section>
 
-<section class="card">
-  <h2>Detected indicators ({{ matched | length }})</h2>
-  {% if not matched %}<p>No indicators detected.</p>{% endif %}
-  {% for analyzer, e, weight in matched %}
-    <div class="finding sev-{{ e.severity.value }}">
-      <div><strong>{{ e.rule_id }} {{ e.rule_name }}</strong> <span class="muted">{{ analyzer }} · {{ e.severity.value }} · +{{ weight }}</span></div>
-      <div class="muted">{{ e.description }}</div>
-      <ul>
-      {% for item in e.evidence %}
-        <li><code>{{ item.field }}</code>: <code class="value">{{ item.value }}</code> {{ item.description }}</li>
+<div class="grid-2">
+  {# ------------------------------------------------ C. email #}
+  <section class="panel" aria-labelledby="email-title">
+    <h2 class="panel-title" id="email-title">Email</h2>
+    <dl class="info">
+      <div><dt>File</dt><dd class="mono">{{ filename or "Not available" }}</dd></div>
+      <div><dt>Sender</dt><dd class="mono">{{ report.email_summary.sender or "Not available" }}</dd></div>
+      <div><dt>Subject</dt><dd>{{ report.email_summary.subject or "Not available" }}</dd></div>
+      <div><dt>Message-ID</dt><dd class="mono">{{ report.email_summary.message_id or "Not available" }}</dd></div>
+      <div><dt>Sender history</dt><dd>
+        {% if report.email_summary.sender %}
+          Scanned <span class="mono">{{ previous.previous_scans }}</span> time(s) before,
+          <span class="mono">{{ previous.previous_flagged }}</span> flagged
+        {% else %}Not available (no sender){% endif %}
+      </dd></div>
+    </dl>
+  </section>
+
+  {# ------------------------------------------------ D. analyzers #}
+  <section class="panel" aria-labelledby="analyzers-title">
+    <h2 class="panel-title" id="analyzers-title">Analyzers</h2>
+    <ul class="analyzers">
+      {% for a in analyzers %}
+      <li class="analyzer state-{{ a.state }}">
+        <span class="analyzer-name">{{ names.get(a.name, a.name | capitalize) }}</span>
+        <span class="analyzer-state"><span class="dot" aria-hidden="true"></span>{{ a.label }}</span>
+        <span class="analyzer-count mono">{{ a.matched }} matched · {{ a.decided }}/{{ a.total }} decided</span>
+      </li>
       {% endfor %}
-      </ul>
-    </div>
+    </ul>
+  </section>
+</div>
+
+{# ------------------------------------------------ E. indicators #}
+<section class="section" aria-labelledby="indicators-title">
+  <h2 class="section-title" id="indicators-title">Detected indicators <span class="count mono">{{ matched | length }}</span></h2>
+  {% if not matched %}
+    <p class="empty">No rule matched.{% if risk.data_sufficiency.value != "sufficient" %} Some rules could not run, see the analyzers above.{% endif %}</p>
+  {% endif %}
+  <ol class="indicators">
+  {% for analyzer, e, weight in matched %}
+    <li class="indicator sev-{{ e.severity.value }}">
+      <div class="indicator-head">
+        <span class="rule-id mono">{{ e.rule_id }}</span>
+        <h3 class="indicator-name">{{ e.rule_name }}</h3>
+        <span class="contribution mono" title="Score contribution">+{{ weight }}</span>
+      </div>
+      <div class="indicator-meta">
+        <span class="badge sev-{{ e.severity.value }}"><span class="dot" aria-hidden="true"></span>{{ e.severity.value | upper }}</span>
+        <span>{{ names.get(analyzer, analyzer | capitalize) }} analyzer</span>
+        {% if weight == 0 %}<span class="muted">informational, adds no score</span>{% endif %}
+      </div>
+      <p class="indicator-desc">{{ e.description }}</p>
+      {% if e.evidence %}
+      <dl class="evidence">
+        {% for item in e.evidence %}
+        <div>
+          <dt class="mono">{{ item.field }}</dt>
+          <dd><code>{{ item.value }}</code>{% if item.description %}<span class="evidence-note">{{ item.description }}</span>{% endif %}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+    </li>
   {% endfor %}
+  </ol>
 </section>
 
-<section class="card">
-  <h2>All rules ({{ report.analysis_summary.total_rules }})</h2>
-  <p class="muted">
-    {{ report.analysis_summary.matched }} matched · {{ report.analysis_summary.not_matched }} not matched ·
-    {{ report.analysis_summary.not_applicable }} not applicable · {{ report.analysis_summary.undetermined }} undetermined ·
-    {{ report.analysis_summary.error }} error
+{# ------------------------------------------------ F. all rules #}
+<section class="section" aria-labelledby="rules-title">
+  <h2 class="section-title" id="rules-title">All rule evaluations <span class="count mono">{{ summary.total_rules }}</span></h2>
+  <p class="muted mono rule-totals">
+    {{ summary.matched }} matched · {{ summary.not_matched }} not matched · {{ summary.not_applicable }} not applicable ·
+    {{ summary.undetermined }} undetermined · {{ summary.error }} error
   </p>
   {% for r in report.analyzer_results %}
-  <details>
-    <summary>{{ r.analyzer_name.value | capitalize }} · {{ r.status.value }}{% if r.error_message %} · {{ r.error_message }}{% endif %}</summary>
-    <table>
-      <thead><tr><th>Rule</th><th>Status</th><th>Weight</th><th>Note</th></tr></thead>
-      <tbody>
-      {% for e in r.rule_evaluations %}
-        <tr class="st-{{ e.status.value }}">
-          <td>{{ e.rule_id }} {{ e.rule_name }}</td>
-          <td>{{ e.status.value | replace("_", " ") }}</td>
-          <td>{{ weights[e.rule_id] }}</td>
-          <td>{{ e.reason or "" }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <details class="rules">
+    <summary>
+      <span class="rules-name">{{ names.get(r.analyzer_name.value, r.analyzer_name.value | capitalize) }}</span>
+      <span class="mono muted">{{ r.status.value }} · {{ r.rule_evaluations | length }} rules</span>
+      {% if r.error_message %}<span class="mono st st-error">{{ r.error_message }}</span>{% endif %}
+    </summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Rule</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Severity</th><th scope="col">Weight</th><th scope="col">Note</th></tr></thead>
+        <tbody>
+        {% for e in r.rule_evaluations %}
+          <tr>
+            <td class="mono nowrap">{{ e.rule_id }}</td>
+            <td>{{ e.rule_name }}</td>
+            <td><span class="st st-{{ e.status.value }} mono">{{ e.status.value | upper }}</span></td>
+            <td class="mono">{{ e.severity.value }}</td>
+            <td class="mono">{{ weights[e.rule_id] }}</td>
+            <td class="muted">{{ e.reason or "" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </details>
   {% endfor %}
-  <p class="muted">Scan {{ report.metadata.scan_id }} · engine {{ report.metadata.engine_version }} · rules {{ report.metadata.ruleset_version }} · scoring {{ report.metadata.scoring_version }} · {{ report.metadata.execution_time_ms }} ms</p>
+  <p class="muted mono report-meta">
+    engine {{ report.metadata.engine_version }} · rules {{ report.metadata.ruleset_version }} · scoring {{ report.metadata.scoring_version }}
+  </p>
 </section>
-<p><a href="/">Scan another file</a></p>
+
+<div class="actions actions-end">
+  <a class="btn btn-primary" href="/">Scan another email</a>
+  <a class="btn" href="/history">View scan history</a>
+</div>
 {% endblock %}

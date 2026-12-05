@@ -1,19 +1,38 @@
 {% extends "base.html" %}
+{% block main_class %}page page-narrow{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>Scan an email</h1>
-  <p>Upload the email as a <code>.eml</code> file (with headers) or a <code>.txt</code> file (body only). Max {{ max_kb }} KB.</p>
-  <form action="/scan" method="post" enctype="multipart/form-data">
-    <input type="file" name="file" accept=".eml,.txt" required>
-    <button type="submit">Scan</button>
-  </form>
-  <p class="muted">The file is analyzed in memory and not stored. Only a short summary goes to the history.</p>
+<section class="hero">
+  <img class="hero-logo" src="/static/deckard_logo.webp" alt="Deckard: a white electronic sheep with red eyes" width="1254" height="1254">
+  <p class="eyebrow">Phishing detection system</p>
+  <h1 class="hero-title">Inspect suspicious emails. Identify threats. Understand the evidence.</h1>
 </section>
-{% if scans %}
-<section class="card">
-  <h2>Recent scans</h2>
-  {% include "_history_table.html" %}
-  <p><a href="/history">Full history</a></p>
-</section>
-{% endif %}
+
+<form class="scan-form" action="/scan" method="post" enctype="multipart/form-data"
+      data-scan-form data-max-bytes="{{ max_bytes }}" data-allowed="{{ allowed | join(',') }}">
+  <label class="dropzone" for="file" data-dropzone>
+    <input class="visually-hidden" id="file" type="file" name="file" accept="{{ allowed | join(',') }}" required
+           aria-describedby="file-help file-status">
+    <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 6.5 12 12l8-5.5M4.75 5h14.5c.41 0 .75.34.75.75v12.5c0 .41-.34.75-.75.75H4.75a.75.75 0 0 1-.75-.75V5.75c0-.41.34-.75.75-.75Z"/>
+    </svg>
+    <span class="dropzone-title">Drop an email file here, or <span class="link-like">browse</span></span>
+    <span class="dropzone-help" id="file-help">
+      <span class="mono">.eml</span> with full headers, or <span class="mono">.txt</span> with the body only · max {{ max_kb }} KB
+    </span>
+    <span class="dropzone-file mono" id="file-status" data-filename aria-live="polite">No file selected</span>
+  </label>
+  <p class="form-error" data-error role="alert" hidden></p>
+  <button class="btn btn-primary btn-lg" type="submit" data-submit>Scan email</button>
+</form>
+
+<aside class="notice" aria-label="Privacy and safety">
+  <svg class="notice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z"/>
+  </svg>
+  <p>
+    The file is parsed in memory and never written to disk. Links are never opened and attachments are
+    never extracted or run. Only a short summary (file name, sender, subject, score, verdict) is kept in the scan history.
+  </p>
+</aside>
 {% endblock %}
+{% block scripts %}<script src="/static/app.js" defer></script>{% endblock %}

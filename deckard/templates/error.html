@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Error{% endblock %}
+{% block main_class %}page page-narrow{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>Could not scan the file</h1>
-  <p class="warning">{{ message }}</p>
-  <p><a href="/">Back</a></p>
+<section class="panel error-panel" role="alert">
+  <p class="eyebrow">Upload rejected</p>
+  <h1 class="page-title">Could not scan the file</h1>
+  <p class="callout tone-critical">{{ message }}</p>
+  <a class="btn btn-primary" href="/">Try another file</a>
 </section>
 {% endblock %}

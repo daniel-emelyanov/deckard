@@ -77,3 +77,51 @@ def test_history_page(client, sample):
     upload(client, sample("benign.eml"))
     r = client.get("/history")
     assert r.status_code == 200 and "news@contoso-books.example" in r.text
+
+
+# ---------------------------------------------------------------- presentation (UI redesign)
+
+
+def test_csp_allows_only_own_scripts_and_images(client):
+    csp = client.get("/").headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "img-src 'self'" in csp
+    assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
+
+
+def test_pages_have_no_inline_script_or_style(client, sample):
+    pages = [client.get("/").text, client.get("/history").text,
+             upload(client, sample("phishing.eml"), url="/scan").text]
+    for html in pages:
+        assert "<script>" not in html and "style=" not in html and "<style" not in html
+
+
+def test_report_shows_real_score_and_all_48_rules(client, sample):
+    html = upload(client, sample("phishing.eml"), url="/scan").text
+    assert 'stroke-dasharray="46 100"' in html  # gauge uses the real score (46 for this sample)
+    assert html.count('class="st st-') == 48
+    assert "tone-critical" in html
+
+
+def test_report_marks_insufficient_data_as_not_a_verdict(client, sample):
+    html = upload(client, sample("empty.txt"), name="empty.txt", url="/scan").text
+    assert "Insufficient data" in html and "tone-unknown" in html
+    assert "Data sufficiency: INSUFFICIENT" in html
+
+
+def test_report_shows_critical_override(client):
+    html = upload(client, eml(body="Go to http://login-update.test/verify now"), url="/scan").text
+    assert "Critical override." in html and "URL-001" in html
+
+
+def test_analyzer_view_never_shows_missing_data_as_clean(sample):
+    from deckard.engine import scan_bytes
+    from deckard.web import analyzer_view
+
+    plain = {r.analyzer_name.value: analyzer_view(r).state for r in scan_bytes(sample("plain.txt")).analyzer_results}
+    assert plain["sender"] == "unavailable" and plain["attachment"] == "nothing"
+    benign = {r.analyzer_name.value: analyzer_view(r).state for r in scan_bytes(sample("benign.eml")).analyzer_results}
+    assert benign["authentication"] == "clear"
+
+
+def test_history_empty_state(client):
+    assert "No scans yet" in client.get("/history").text

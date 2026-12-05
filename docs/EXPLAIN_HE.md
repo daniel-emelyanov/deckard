@@ -51,3 +51,13 @@ py -3.14 -m venv .venv
 - **למה severity וגם weight?** severity מיועד לתצוגה, weight להחלטה. הם מופרדים בכוונה.
 - **איך זה יעבוד על AWS?** שתי מכונות EC2 בשני AZ מאחורי ALB עם health check על `/health`, ו-RDS להיסטוריה (שלב 5, עוד לא בוצע).
 - **מה היית משפר?** feed אמיתי ל-URL-001, עוד מותגים ושפות, כיול משקלים על דאטה מתויג, Postgres, Gmail add-on.
+
+## ממשק המשתמש (עיצוב מחדש)
+- תבניות Jinja בצד השרת, קובץ CSS אחד, קובץ JS קטן אחד (`static/app.js`). אין framework ואין build.
+- ה-CSP נשאר קשוח: נוספו רק `img-src 'self'` (הלוגו) ו-`script-src 'self'` (app.js). אין `unsafe-inline`, לכן גם `style=` חסום. לכן מד הציון הוא SVG עם `stroke-dasharray` כ-attribute ולא כ-style.
+- `analyzer_view()` ב-web.py: אנלייזר שלא היה לו מידע ("No data") או שלא היה לו מה לבדוק ("Nothing to check") לא מוצג כ"נקי".
+- Insufficient data מוצג באפור ובכותרת "Insufficient data", עם ה-verdict האמיתי של המנוע לצידו.
+- לכל צבע יש גם טקסט. ראיות (evidence) מוצגות כטקסט escaped בלבד, קישורים לא לחיצים.
+
+**שאלה צפויה:** למה לא React? – שלושה מסכים, בלי state מורכב. רינדור בצד השרת + CSP קשוח = פחות קוד ופחות משטח תקיפה.
+**שאלה צפויה:** איך מוודאים שאין XSS בממשק החדש? – autoescape של Jinja, `textContent` בלבד ב-JS, CSP בלי inline, ובדיקות ב-`tests/test_web.py`.
