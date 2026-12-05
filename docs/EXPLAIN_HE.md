@@ -1,0 +1,53 @@
+# Deckard – הסבר קצר (לראיון)
+
+## איך מריצים
+```
+py -3.14 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt
+.venv/Scripts/python -m deckard tests/samples/phishing.eml        # CLI
+.venv/Scripts/python -m deckard tests/samples/phishing.eml --json
+.venv/Scripts/python -m uvicorn deckard.web:app --port 8000      # UI: http://localhost:8000
+.venv/Scripts/python -m pytest -q                                # 173 בדיקות
+```
+
+## מסלול סריקה, קובץ אחרי קובץ
+1. **cli.py / web.py** – מקבלים קובץ. ב-web: רק ‎.txt/.eml, עד 1MiB (נבדק גם לפי Content-Length וגם בקריאה).
+2. **parser.py** – `parse_email(bytes)`:
+   - מחליט אם זו הודעה עם headers (שורה ראשונה היא header ויש header מוכר) או טקסט חופשי.
+   - טקסט חופשי: sender/headers/authentication = None + סיבה ב-`unavailable`.
+   - הודעה: כל חלק (headers, sender, authentication, content, attachments) נשלף ב-try נפרד. כשל = None + `"extraction failed: <סוג החריגה>"`.
+   - Authentication: רק ה-`Authentication-Results` העליון, ורק אם ה-authserv-id ברשימת המהימנים.
+   - קבצים מצורפים: רק metadata (שם, סיומת, content-type). הבתים לא נקראים.
+3. **links.py** – HTML לטקסט ואיסוף `<a href>` עם טקסט התצוגה, ו-URL מטקסט. אין fetch.
+4. **brands.py** – Public Suffix List (מותקן מקומית), edit distance, נרמול leet/homoglyph.
+5. **analyzers/*.py** – שישה מודולים, כל אחד `RULES` = רשימת `Rule` עם פונקציה קצרה אחת לכל חוק.
+6. **engine.py** – לולאה אחת: מריצה כל חוק, חריגה הופכת ל-ERROR (רק סוג החריגה נשמר), מחשבת סטטוס analyzer, מסכמת.
+7. **scoring.py** – סכום משקלים של חוקים ייחודיים ב-MATCHED, ספים 10/25/45, URL-001 עוקף ל-CRITICAL. בודק את המדיניות כבר ב-import (‏48 מזהים, סכומים 25/23/20/17/9/6).
+8. **history.py** – שורת סיכום לכל סריקה ב-SQLite. אף פעם לא גוף המייל.
+9. תוצאה: טקסט ב-CLI, JSON ב-API, HTML עם escaping מלא ב-UI.
+
+## החלטות מרכזיות (פירוט ב-docs/DECISIONS.md)
+- **אין מחלקות/plugins**: מודול = רשימת חוקים. קל לקרוא ולבדוק.
+- **משקלים מופרדים מהחוקים**: המדיניות נבדקת בנפרד ונכשלת מוקדם.
+- **None / "" / []**: "חסר", "קיים וריק", "נבדק ולא נמצא". חוק על נתון חסר מחזיר UNDETERMINED ולא MATCHED: לא ממציאים ממצא מחוסר מידע.
+- **Data sufficiency** לא משנה את ההחלטה, רק מזהיר. טקסט חופשי לא יכול להגיע לציון גבוה, ולכן ה-UI מזהיר ש"ציון נמוך" אינו "בטוח".
+- **אמון ב-Authentication-Results**: השרת המקבל מוסיף header למעלה; מה שמתחתיו יכול להיות מזויף על ידי השולח.
+- **/health לא בודק DB**: אחרת נפילת DB מוציאה את כל המכונות מה-ALB בבת אחת.
+- **URL-001**: רק רשומות סינתטיות. לא המצאתי מודיעין איומים.
+
+## מגבלות
+- רשימת מותגים קטנה (12), ביטויים באנגלית בלבד.
+- Authentication רק מ-mx.google.com כברירת מחדל; ייצוא מספק אחר ייתן UNDETERMINED.
+- אין DNS, מוניטין או sandbox. זה בכוונה (קלט עוין, דטרמיניזם).
+- RDS/PostgreSQL, Terraform וניטור עדיין לא נכתבו (שלבים 5-6).
+
+## שאלות צפויות בראיון ותשובות
+- **למה חוקים ולא ML?** דטרמיניסטי, ניתן להסבר לכל ממצא, אין צורך בנתוני אימון. החיסרון: כיסוי מוגבל ותחזוקה ידנית.
+- **מה קורה אם חוק קורס?** הוא ERROR, השאר רצים, ה-analyzer הוא PARTIAL וה-data sufficiency הוא LIMITED. בדוח רק סוג החריגה, כדי שתוכן מייל לא ידלוף.
+- **למה לא "שתי התוויות האחרונות" לדומיין?** ‏`example.co.uk` היה הופך ל-`co.uk`. לכן PSL.
+- **איך מזהים typosquatting?** OSA edit distance על התווית בלי הסיומת, סף 1 (או 2 לתוויות של 8+ תווים), ומדלגים על תוויות קצרות מ-5.
+- **איך מונעים XSS מתוכן המייל?** Jinja autoescape, CSP ‏`default-src 'none'`, קישורים מהמייל מוצגים כטקסט בלבד.
+- **מה עם קבצים גדולים / zip bomb?** תקרת 1MiB. מצורפים לא נפתחים ולא מפוענחים בכלל.
+- **למה severity וגם weight?** severity מיועד לתצוגה, weight להחלטה. הם מופרדים בכוונה.
+- **איך זה יעבוד על AWS?** שתי מכונות EC2 בשני AZ מאחורי ALB עם health check על `/health`, ו-RDS להיסטוריה (שלב 5, עוד לא בוצע).
+- **מה היית משפר?** feed אמיתי ל-URL-001, עוד מותגים ושפות, כיול משקלים על דאטה מתויג, Postgres, Gmail add-on.
