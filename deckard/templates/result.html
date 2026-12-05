@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Result{% endblock %}
+{% block content %}
+<section class="card verdict {{ risk.verdict.value }}">
+  <h1>{{ risk.verdict.value | replace("_", " ") | upper }}</h1>
+  <p class="score">Risk {{ risk.risk_level.value | upper }} · score {{ risk.score }}/100 · {{ risk.decision_method.value | replace("_", " ") }}</p>
+  <p>{{ risk.explanation }}</p>
+  {% if risk.triggering_rule_ids %}<p>Triggering rules: {{ risk.triggering_rule_ids | join(", ") }}</p>{% endif %}
+</section>
+
+{% if risk.data_sufficiency.value != "sufficient" %}
+<section class="card warning">
+  <strong>Data sufficiency: {{ risk.data_sufficiency.value | upper }}.</strong>
+  Some checks could not run (for example a plain-text file has no sender or header data), so a low score
+  here does not mean the email is safe.
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Email</h2>
+  <dl>
+    <dt>File</dt><dd>{{ filename or "-" }}</dd>
+    <dt>Sender</dt><dd>{{ report.email_summary.sender or "-" }}</dd>
+    <dt>Subject</dt><dd>{{ report.email_summary.subject or "-" }}</dd>
+    <dt>Message-ID</dt><dd>{{ report.email_summary.message_id or "-" }}</dd>
+    <dt>Sender history</dt>
+    <dd>{% if report.email_summary.sender %}scanned {{ previous.previous_scans }} time(s) before, {{ previous.previous_flagged }} flagged{% else %}-{% endif %}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Detected indicators ({{ matched | length }})</h2>
+  {% if not matched %}<p>No indicators detected.</p>{% endif %}
+  {% for analyzer, e, weight in matched %}
+    <div class="finding sev-{{ e.severity.value }}">
+      <div><strong>{{ e.rule_id }} {{ e.rule_name }}</strong> <span class="muted">{{ analyzer }} · {{ e.severity.value }} · +{{ weight }}</span></div>
+      <div class="muted">{{ e.description }}</div>
+      <ul>
+      {% for item in e.evidence %}
+        <li><code>{{ item.field }}</code>: <code class="value">{{ item.value }}</code> {{ item.description }}</li>
+      {% endfor %}
+      </ul>
+    </div>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>All rules ({{ report.analysis_summary.total_rules }})</h2>
+  <p class="muted">
+    {{ report.analysis_summary.matched }} matched · {{ report.analysis_summary.not_matched }} not matched ·
+    {{ report.analysis_summary.not_applicable }} not applicable · {{ report.analysis_summary.undetermined }} undetermined ·
+    {{ report.analysis_summary.error }} error
+  </p>
+  {% for r in report.analyzer_results %}
+  <details>
+    <summary>{{ r.analyzer_name.value | capitalize }} · {{ r.status.value }}{% if r.error_message %} · {{ r.error_message }}{% endif %}</summary>
+    <table>
+      <thead><tr><th>Rule</th><th>Status</th><th>Weight</th><th>Note</th></tr></thead>
+      <tbody>
+      {% for e in r.rule_evaluations %}
+        <tr class="st-{{ e.status.value }}">
+          <td>{{ e.rule_id }} {{ e.rule_name }}</td>
+          <td>{{ e.status.value | replace("_", " ") }}</td>
+          <td>{{ weights[e.rule_id] }}</td>
+          <td>{{ e.reason or "" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endfor %}
+  <p class="muted">Scan {{ report.metadata.scan_id }} · engine {{ report.metadata.engine_version }} · rules {{ report.metadata.ruleset_version }} · scoring {{ report.metadata.scoring_version }} · {{ report.metadata.execution_time_ms }} ms</p>
+</section>
+<p><a href="/">Scan another file</a></p>
+{% endblock %}

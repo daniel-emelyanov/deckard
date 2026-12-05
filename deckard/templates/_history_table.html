@@ -1,0 +1,16 @@
+<table>
+  <thead><tr><th>Time (UTC)</th><th>File</th><th>Sender</th><th>Subject</th><th>Score</th><th>Verdict</th><th>Data</th></tr></thead>
+  <tbody>
+  {% for s in scans %}
+    <tr>
+      <td>{{ s.created_at[:19] | replace("T", " ") }}</td>
+      <td>{{ s.filename or "-" }}</td>
+      <td>{{ s.sender or "-" }}</td>
+      <td>{{ s.subject or "-" }}</td>
+      <td>{{ s.score }}</td>
+      <td><span class="pill {{ s.verdict }}">{{ s.verdict | replace("_", " ") }}</span></td>
+      <td>{{ s.data_sufficiency }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

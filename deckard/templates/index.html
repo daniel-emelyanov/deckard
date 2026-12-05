@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Scan an email</h1>
+  <p>Upload the email as a <code>.eml</code> file (with headers) or a <code>.txt</code> file (body only). Max {{ max_kb }} KB.</p>
+  <form action="/scan" method="post" enctype="multipart/form-data">
+    <input type="file" name="file" accept=".eml,.txt" required>
+    <button type="submit">Scan</button>
+  </form>
+  <p class="muted">The file is analyzed in memory and not stored. Only a short summary goes to the history.</p>
+</section>
+{% if scans %}
+<section class="card">
+  <h2>Recent scans</h2>
+  {% include "_history_table.html" %}
+  <p><a href="/history">Full history</a></p>
+</section>
+{% endif %}
+{% endblock %}
