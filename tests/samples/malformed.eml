@@ -1,0 +1,9 @@
+From: someone@weird.example
+From: other@weird.example
+Subject: hello
+Message-ID: not-a-valid-id
+Date: Tue, 01 Dec 2099 11:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative
+
+this multipart has no boundary

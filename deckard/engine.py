@@ -1,0 +1,112 @@
+"""Runs every rule of every analyzer, catches rule errors, and builds the DetectionReport."""
+
+import time
+import uuid
+from dataclasses import asdict
+from datetime import datetime, timezone
+from enum import Enum
+
+from deckard.analyzers import attachment, authentication, content, header, sender, url
+from deckard.models import (
+    AnalysisSummary,
+    AnalyzerResult,
+    DetectionReport,
+    EmailSummary,
+    ParsedEmail,
+    RuleEvaluation,
+    RuleStatus,
+    ScanMetadata,
+    status_of,
+)
+from deckard.parser import parse_email
+from deckard.scoring import DEFAULT_POLICY, assess_risk, validate_policy
+
+ENGINE_VERSION = "1.0.0"
+RULESET_VERSION = "1.0"
+
+ANALYZERS = [sender, authentication, header, content, url, attachment]
+
+ALL_RULE_IDS = [rule.rule_id for module in ANALYZERS for rule in module.RULES]
+validate_policy(DEFAULT_POLICY, ALL_RULE_IDS)  # fail fast at import if rules and weights disagree
+
+
+def run_analyzer(module, email: ParsedEmail) -> AnalyzerResult:
+    start = time.perf_counter()
+    evaluations, errors = [], []
+    for rule in module.RULES:
+        try:
+            result = rule.check(email)
+        except Exception as exc:  # one broken rule must not stop the others
+            # Only the exception type is kept: messages may echo hostile email content.
+            errors.append(f"{rule.rule_id}: {type(exc).__name__}")
+            evaluations.append(RuleEvaluation(
+                rule.rule_id, rule.name, RuleStatus.ERROR, rule.severity, rule.description,
+                reason=f"rule raised {type(exc).__name__}",
+            ))
+            continue
+        evaluations.append(RuleEvaluation(
+            rule.rule_id, rule.name, result.status, rule.severity, rule.description,
+            evidence=result.evidence, reason=result.reason,
+        ))
+    return AnalyzerResult(
+        analyzer_name=module.ANALYZER,
+        status=status_of([e.status for e in evaluations]),
+        execution_time_ms=round((time.perf_counter() - start) * 1000, 3),
+        rule_evaluations=evaluations,
+        error_message="; ".join(errors) or None,
+    )
+
+
+def analyze(email: ParsedEmail) -> DetectionReport:
+    start = time.perf_counter()
+    results = [run_analyzer(module, email) for module in ANALYZERS]
+    evaluations = [e for r in results for e in r.rule_evaluations]
+    statuses = [e.status for e in evaluations]
+
+    summary = AnalysisSummary(
+        status=status_of(statuses),
+        total_rules=len(evaluations),
+        matched=statuses.count(RuleStatus.MATCHED),
+        not_matched=statuses.count(RuleStatus.NOT_MATCHED),
+        not_applicable=statuses.count(RuleStatus.NOT_APPLICABLE),
+        undetermined=statuses.count(RuleStatus.UNDETERMINED),
+        error=statuses.count(RuleStatus.ERROR),
+    )
+    metadata = ScanMetadata(
+        scan_id=str(uuid.uuid4()),
+        timestamp=datetime.now(timezone.utc),
+        engine_version=ENGINE_VERSION,
+        ruleset_version=RULESET_VERSION,
+        scoring_version=DEFAULT_POLICY.version,
+        execution_time_ms=round((time.perf_counter() - start) * 1000, 3),
+    )
+    return DetectionReport(metadata, email_summary(email), summary, assess_risk(evaluations), results)
+
+
+def scan_bytes(data: bytes) -> DetectionReport:
+    return analyze(parse_email(data))
+
+
+def email_summary(email: ParsedEmail) -> EmailSummary:
+    return EmailSummary(
+        message_id=email.headers.message_id if email.headers else None,
+        sender=email.sender.address if email.sender else None,
+        subject=email.content.subject if email.content else None,
+    )
+
+
+def report_to_dict(report: DetectionReport) -> dict:
+    """JSON-safe dict: enums -> their string value, datetimes -> ISO 8601."""
+    return _plain(asdict(report))
+
+
+def _plain(value):
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return value

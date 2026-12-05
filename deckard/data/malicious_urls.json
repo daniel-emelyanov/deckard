@@ -1,0 +1,5 @@
+{
+  "_comment": "SYNTHETIC placeholder entries on reserved TLDs (.test, .invalid) for testing only. NOT real threat intelligence. Replace with a real feed in production.",
+  "domains": ["known-bad.test", "phish-kit.invalid"],
+  "urls": ["http://login-update.test/verify"]
+}

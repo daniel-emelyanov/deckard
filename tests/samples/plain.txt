@@ -1,0 +1,6 @@
+Dear user,
+
+Your mailbox is full. Verify your account immediately or it will be closed.
+Click here to confirm your password: http://198.51.100.23/mailbox/verify
+
+IT Department

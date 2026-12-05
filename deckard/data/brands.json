@@ -1,0 +1,17 @@
+{
+  "_comment": "Brand -> keywords that identify it and domains approved to send/host for it. Small illustrative list.",
+  "brands": {
+    "paypal":    {"keywords": ["paypal"], "domains": ["paypal.com", "paypal.me"]},
+    "microsoft": {"keywords": ["microsoft", "office365", "outlook", "onedrive"], "domains": ["microsoft.com", "office.com", "outlook.com", "live.com", "microsoftonline.com", "sharepoint.com", "onedrive.com"]},
+    "google":    {"keywords": ["google", "gmail"], "domains": ["google.com", "gmail.com", "googlemail.com", "youtube.com"]},
+    "apple":     {"keywords": ["apple", "icloud", "itunes"], "domains": ["apple.com", "icloud.com"]},
+    "amazon":    {"keywords": ["amazon"], "domains": ["amazon.com", "amazon.co.uk", "amazon.de", "amazonaws.com", "amazonses.com"]},
+    "netflix":   {"keywords": ["netflix"], "domains": ["netflix.com"]},
+    "facebook":  {"keywords": ["facebook", "meta"], "domains": ["facebook.com", "facebookmail.com", "meta.com"]},
+    "linkedin":  {"keywords": ["linkedin"], "domains": ["linkedin.com"]},
+    "dhl":       {"keywords": ["dhl"], "domains": ["dhl.com"]},
+    "docusign":  {"keywords": ["docusign"], "domains": ["docusign.com", "docusign.net"]},
+    "dropbox":   {"keywords": ["dropbox"], "domains": ["dropbox.com"]},
+    "chase":     {"keywords": ["chase"], "domains": ["chase.com"]}
+  }
+}

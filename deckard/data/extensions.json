@@ -1,0 +1,24 @@
+{
+  "dangerous": ["exe", "scr", "bat", "cmd", "com", "pif", "js", "jse", "vbs", "vbe", "wsf", "wsh", "hta", "msi", "ps1", "jar", "lnk", "reg", "cpl", "dll", "html", "htm"],
+  "harmless_decoy": ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "jpg", "jpeg", "png", "gif", "csv"],
+  "archive": ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "cab", "arj", "ace", "iso", "img", "vhd", "vhdx", "dmg"],
+  "macro": ["docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"],
+  "_comment_mime": "Extension -> accepted declared content types. application/octet-stream is always accepted (generic).",
+  "mime_types": {
+    "pdf": ["application/pdf"],
+    "txt": ["text/plain"],
+    "csv": ["text/csv", "text/plain"],
+    "jpg": ["image/jpeg"],
+    "jpeg": ["image/jpeg"],
+    "png": ["image/png"],
+    "gif": ["image/gif"],
+    "doc": ["application/msword"],
+    "docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    "xls": ["application/vnd.ms-excel"],
+    "xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    "zip": ["application/zip", "application/x-zip-compressed"],
+    "html": ["text/html"],
+    "htm": ["text/html"],
+    "exe": ["application/x-msdownload", "application/x-dosexec", "application/vnd.microsoft.portable-executable"]
+  }
+}

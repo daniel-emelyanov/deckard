@@ -1,0 +1,33 @@
+Received: from out.ms365-alerts.example (out.ms365-alerts.example [198.51.100.40])
+        by mx.google.com with ESMTPS id k77
+        for <staff@example.org>; Tue, 01 Dec 2026 11:00:04 +0000
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@ms365-alerts.example;
+       spf=pass smtp.mailfrom=no-reply@ms365-alerts.example;
+       dmarc=none header.from=ms365-alerts.example
+From: Microsoft 365 Alerts <no-reply@ms365-alerts.example>
+Reply-To: support@helpdesk-mail.example
+To: staff@example.org
+Subject: Mailbox storage almost full
+Date: Tue, 01 Dec 2026 11:00:00 +0000
+Message-ID: <alert-5521@ms365-alerts.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="B2"
+
+--B2
+Content-Type: text/plain; charset="utf-8"
+
+Hello,
+
+Your mailbox is 98% full. Sign in to verify your account details, otherwise
+your access will be restricted.
+https://ms365-alerts.example/storage
+
+Regards,
+Mail Administrator
+--B2
+Content-Type: application/zip
+Content-Disposition: attachment; filename="storage_report.zip"
+
+UEsDBAoAAAAAAA==
+--B2--

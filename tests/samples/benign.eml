@@ -1,0 +1,24 @@
+Received: from mail.contoso-books.example (mail.contoso-books.example [198.51.100.7])
+        by mx.google.com with ESMTPS id abc123
+        for <reader@example.org>; Tue, 01 Dec 2026 09:00:05 +0000
+Received: from app01.internal.contoso-books.example by mail.contoso-books.example;
+        Tue, 01 Dec 2026 09:00:01 +0000
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@contoso-books.example;
+       spf=pass (google.com: domain of news@contoso-books.example designates 198.51.100.7 as permitted sender) smtp.mailfrom=news@contoso-books.example;
+       dmarc=pass (p=REJECT) header.from=contoso-books.example
+From: Contoso Books <news@contoso-books.example>
+To: reader@example.org
+Subject: Your December reading list
+Date: Tue, 01 Dec 2026 09:00:00 +0000
+Message-ID: <20261201090000.12345@contoso-books.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi,
+
+Here are this month's new titles in our catalog. You can browse them at
+https://www.contoso-books.example/december
+
+Happy reading,
+The Contoso Books team

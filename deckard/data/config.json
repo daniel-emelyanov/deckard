@@ -1,0 +1,15 @@
+{
+  "_comment": "Tunable thresholds. Initial heuristic values; see docs/DECISIONS.md.",
+  "max_upload_bytes": 1048576,
+  "allowed_extensions": [".txt", ".eml"],
+  "trusted_authserv_ids": ["mx.google.com"],
+  "typosquat_min_label_length": 5,
+  "typosquat_long_label_length": 8,
+  "url_excessive_domains": 5,
+  "caps_min_letters": 30,
+  "caps_ratio": 0.3,
+  "exclamation_count": 5,
+  "punctuation_run_length": 3,
+  "timestamp_future_tolerance_hours": 24,
+  "received_order_tolerance_minutes": 60
+}

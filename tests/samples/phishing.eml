@@ -1,0 +1,32 @@
+Received: from unknown (HELO mailer) ([203.0.113.66])
+        by mx.google.com with SMTP id zz99
+        for <victim@example.org>; Tue, 01 Dec 2026 10:00:00 +0000
+Authentication-Results: mx.google.com;
+       spf=fail (google.com: domain of service@paypa1.com does not designate 203.0.113.66 as permitted sender) smtp.mailfrom=service@paypa1.com;
+       dkim=none;
+       dmarc=fail (p=NONE) header.from=paypa1.com
+From: "PayPal Security" <service@paypa1.com>
+Reply-To: help-desk@collect-replies.example
+To: victim@example.org
+Subject: URGENT: Your account has been suspended
+Date: Tue, 01 Dec 2026 09:59:00 +0000
+Message-ID: <a1b2c3@paypa1.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY1"
+
+--BOUNDARY1
+Content-Type: text/html; charset="utf-8"
+
+<html><body>
+<p>Dear customer,</p>
+<p>We detected unauthorized access to your account. Your account has been suspended.
+You must verify your password within 24 hours or it will be permanently deleted.</p>
+<p><a href="http://192.0.2.10/paypal/login">https://www.paypal.com/signin</a></p>
+<p>Or use this short link: <a href="https://bit.ly/3xYzAbc">click here</a></p>
+</body></html>
+--BOUNDARY1
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="invoice.pdf.exe"
+
+TVqQAAMAAAAEAAAA
+--BOUNDARY1--
