@@ -8,3 +8,5 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 .terraform/
+
+.idea/
