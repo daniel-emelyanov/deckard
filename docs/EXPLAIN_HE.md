@@ -74,7 +74,7 @@ py -3.14 -m venv .venv
 **שאלה צפויה:** למה לא לבקש `mail.google.com` ולקבל MIME מלא בוודאות? – זו גישה לכל התיבה, כולל מחיקה. העיקרון הוא least privilege. עדיף כיסוי מוגבל ומסומן בכנות.
 **שאלה צפויה:** למה שני מפתחות? – מפתח תוסף שדלף לא פותח את ממשק הווב, ולהפך.
 
-## ענן (AWS) – הכנה ו-Terraform (עדיין לא נפרס)
+## ענן (AWS) – Terraform (נפרס ב-2026-12-07, בדיקות בסיס עברו)
 
 - **מסלול:** CloudFront (HTTPS) ← ALB (רק מרשימת ה-prefix של CloudFront + header סודי, אחרת 403) ← שני EC2 ב-2 AZ (Docker, image מ-ECR) ← RDS PostgreSQL 16 פרטי (TLS verify-full) ו-Valkey Serverless פרטי (TLS + משתמש RBAC).
 - **history.py:** אם `DECKARD_DB_HOST` מוגדר – PostgreSQL, אחרת SQLite כמו קודם. אותו SQL, pool קטן, אתחול סכמה חוזר עם advisory lock כדי ששני השרתים לא יתנגשו.
@@ -87,4 +87,4 @@ py -3.14 -m venv .venv
 - *למה /health לא בודק DB?* כי נפילת DB הייתה מוציאה את שני השרתים מה-ALB בבת אחת. במקום זה, השרת לא עולה בלי DB, ובקשה שנכשלת מקבלת 503.
 - *האם ה-cache מדליף בין משתמשים?* מה שנשמר תלוי רק בבייטים של הקלט, ומי שמקבל hit כבר מחזיק את אותו מייל. סיכון שנשאר: לפי זמן התגובה אפשר לנחש שמישהו סרק את אותו מייל בשעה האחרונה.
 - *למה ה-alarm של Unhealthy Target הוא ביטוי?* מכונה שנעצרה מקבלת ב-ALB מצב `unused` ולא `unhealthy`, אז הביטוי הוא `max(unhealthy, 2 - healthy)`.
-- *מה לא נבדק?* כל מה שדורש AWS: plan/apply, failover, מדידות ביצועים, Gmail חי, destroy.
+- *מה עוד לא נבדק?* failover, cache ב-AWS (hit, נפילה, ביצועים), זרימת הבעלים, Gmail חי, destroy.

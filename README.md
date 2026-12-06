@@ -185,12 +185,19 @@ DECKARD_TEST_PG_HOST=127.0.0.1 DECKARD_TEST_PG_PORT=55432 DECKARD_TEST_CACHE_HOS
 
 ## Not done yet
 
-- AWS deployment (Terraform apply), monitoring demo, failover test, cache performance
-  measurements, screenshots, and destroy. All need explicit approval.
-- Private GitHub repository (needs approval to push).
-- Gmail add-on: code and local tests done; **not yet installed or tested live in Gmail** (needs the
-  HTTPS endpoint). Whether Gmail returns the original MIME under the action scope is still open; see
+Pending verification on AWS (each needs explicit approval; steps in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) step 6):
+
+- Failover: stop one EC2, watch the target alarm, scan through the surviving target, restart.
+- Cache on AWS: a hit on a repeated scan, fallback when the cache is unreachable, and
+  performance measured with and without the cache.
+- Owner flow: sign in, then reach `/report/<id>` through both targets and after one instance stops.
+- Live Gmail: install the add-on test deployment against the CloudFront URL. Whether Gmail
+  returns the original MIME under the action scope is still open; see
   [gmail-addon/README.md](gmail-addon/README.md).
+
+Also open: screenshots for the submission, `terraform destroy` with cleanup verification,
+and the private GitHub repository (needs approval to push).
 
 ## Test data
 

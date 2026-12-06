@@ -125,7 +125,7 @@ aws secretsmanager get-secret-value --profile deckard --region eu-north-1 --secr
   --query SecretString --output text | python -c "import json,sys; d=json.load(sys.stdin); print('owner_key', d['owner_key']); print('addon_key', d['addon_key'])"
 ```
 
-## 7. Live Gmail test (pending until the CloudFront URL exists)
+## 7. Live Gmail test (pending; the CloudFront URL now exists)
 
 Follow [gmail-addon/README.md](../gmail-addon/README.md) with `DECKARD_ORIGIN=https://<cloudfront domain>`:
 update `urlFetchWhitelist`, `openLinkUrlPrefixes`, `logoUrl` in `appsscript.json` and set
@@ -180,11 +180,12 @@ Done and verified:
 - CloudFront `/health` returns 200. HTTP redirects with 301 to HTTPS. Direct ALB access times out.
 - One synthetic scan: phishing, score 46, in history. Its `scan_started`, `cache_miss` (stored)
   and `scan_completed` events are in CloudWatch Logs.
+- SNS email subscription for `deckard-alerts` confirmed (re-checked: `PendingConfirmation=false`).
 - `terraform plan` reports no changes. All 10 alarms are OK. There are 4 CWAgent series. The
   ElastiCache dimension is `clusterId`.
 
-Still open: confirming the SNS email, and the rest of the step 6 checks (failover, cache hit and
-fallback, owner flow, performance), live Gmail, and destroy.
+Pending verification: failover, cache hit/fallback and performance, the owner flow, and live
+Gmail (step 7). Also open: screenshots and destroy.
 
 Operator notes from this run:
 - Windows Docker's credential store rejects the ECR token ("The stub received bad data"). Push
