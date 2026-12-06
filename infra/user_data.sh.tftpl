@@ -1,0 +1,96 @@
+#!/bin/bash
+# Deckard bootstrap for Amazon Linux 2023. Runs once, as root, at first boot (cloud-init).
+#
+# No secret values in this file. The runtime secret is read from Secrets Manager with the
+# instance-profile role, written to a root-only file on tmpfs, given to Docker, and deleted.
+# Nothing here prints secret values (cloud-init logs this script's output).
+set -euo pipefail
+
+REGION="${region}"
+REGISTRY="${registry}"
+IMAGE="${image}"
+
+retry() { # retry <attempts> <sleep seconds> <command...>
+  local attempts=$1 pause=$2 n=1
+  shift 2
+  until "$@"; do
+    if [ "$n" -ge "$attempts" ]; then return 1; fi
+    n=$((n + 1))
+    sleep "$pause"
+  done
+}
+
+# ---- Docker and the CloudWatch agent (AWS CLI v2 is preinstalled on AL2023)
+retry 10 15 dnf install -y docker amazon-cloudwatch-agent
+systemctl enable --now docker
+
+TOKEN=$(curl -sS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+
+# ---- Host metrics: RAM and root-disk percent, every 60 s, InstanceId dimension only (plus the
+# disk plugin's path/fstype). Application logs do NOT go through the agent (Docker awslogs does).
+cat > /opt/aws/amazon-cloudwatch-agent/etc/deckard-agent.json <<'JSON'
+{
+  "agent": { "metrics_collection_interval": 60, "omit_hostname": true },
+  "metrics": {
+    "namespace": "CWAgent",
+    "append_dimensions": { "InstanceId": "$${aws:InstanceId}" },
+    "metrics_collected": {
+      "mem": { "measurement": ["mem_used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "drop_device": true }
+    }
+  }
+}
+JSON
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/deckard-agent.json
+
+# ---- Image: ECR login with the instance role, then pull the approved version tag.
+# Retries cover the staged deployment (the image is pushed before this runs; see DEPLOYMENT.md).
+ecr_pull() {
+  aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null &&
+    docker pull "$IMAGE"
+}
+retry 60 10 ecr_pull
+
+# ---- Runtime secret -> root-only env file on tmpfs (/run), deleted after the container starts.
+install -d -m 700 /run/deckard
+umask 077
+write_env() {
+  aws secretsmanager get-secret-value --region "$REGION" --secret-id "${secret_arn}" \
+    --query SecretString --output text |
+    python3 -c '
+import json, sys
+names = {"db_user": "DECKARD_DB_USER", "db_password": "DECKARD_DB_PASSWORD",
+         "cache_user": "DECKARD_CACHE_USER", "cache_password": "DECKARD_CACHE_PASSWORD",
+         "owner_key": "DECKARD_OWNER_KEY", "addon_key": "DECKARD_ADDON_KEY"}
+secret = json.load(sys.stdin)
+print("\n".join(f"{env}={secret[key]}" for key, env in names.items()))
+' > /run/deckard/app.env
+}
+retry 30 10 write_env
+
+# ---- One Deckard container. unless-stopped: restarted after a crash and after a reboot.
+# Hardened: read-only root FS, no Linux capabilities, no privilege escalation, non-root user
+# (from the image), no Docker socket. Logs go straight to CloudWatch Logs, one stream per
+# instance; non-blocking so a CloudWatch problem cannot stall the app.
+docker rm -f deckard >/dev/null 2>&1 || true
+docker run -d --name deckard --restart unless-stopped \
+  -p 8000:8000 \
+  --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --log-driver awslogs \
+  --log-opt awslogs-region="$REGION" \
+  --log-opt awslogs-group="${log_group}" \
+  --log-opt awslogs-stream="$INSTANCE_ID" \
+  --log-opt mode=non-blocking --log-opt max-buffer-size=4m \
+  --env-file /run/deckard/app.env \
+  -e DECKARD_INSTANCE_ID="$INSTANCE_ID" \
+  -e DECKARD_OWNER_ID="${owner_id}" \
+  -e DECKARD_DB_HOST="${db_host}" -e DECKARD_DB_PORT=5432 -e DECKARD_DB_NAME="${db_name}" \
+  -e DECKARD_DB_SSLMODE=verify-full \
+  -e DECKARD_CACHE_HOST="${cache_host}" -e DECKARD_CACHE_PORT="${cache_port}" \
+  "$IMAGE"
+rm -f /run/deckard/app.env
+
+echo "deckard bootstrap done on $INSTANCE_ID with $IMAGE"

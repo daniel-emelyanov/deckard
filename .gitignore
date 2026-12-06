@@ -10,3 +10,12 @@ __pycache__/
 .terraform/
 
 .idea/
+
+# Terraform: state, backups, saved plans and variable files can hold secrets
+*.tfstate.backup
+*.tfplan
+*.tfvars
+!*.tfvars.example
+crash.log
+.terraform.tfstate.lock.info
+plan.txt

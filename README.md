@@ -7,8 +7,9 @@ with the indicators it found. A small web UI uploads a file, shows the result an
 It is static analysis: links are never opened, attachments are never extracted or executed,
 nothing is looked up on the network. A finding is a signal, not proof.
 
-> Status: assignment part 1 (detector + UI) is done and tested locally.
-> Part 2 (AWS with Terraform, monitoring) is **not started yet** (see "Not done yet").
+> Status: assignment part 1 (detector + UI + Gmail add-on) is done and tested locally.
+> Part 2: the app is cloud-ready (PostgreSQL, Valkey cache, JSON logs) and the Terraform in
+> [`infra/`](infra) validates, but **nothing has been deployed to AWS yet**. See "Cloud status".
 
 ## Quick start
 
@@ -46,6 +47,9 @@ uvicorn deckard.web:app --port 8000
 | `POST /api/gmail/scan` | Gmail add-on: raw MIME or reduced fields, bearer add-on key |
 
 Environment: `DECKARD_DB_PATH` (SQLite file, default `deckard_history.db`).
+Cloud only (set by the EC2 bootstrap, never needed locally): `DECKARD_DB_HOST/PORT/NAME/USER/PASSWORD`
+(PostgreSQL instead of SQLite, TLS `verify-full` with `certs/rds-global-bundle.pem`),
+`DECKARD_CACHE_HOST/PORT/USER/PASSWORD` (Valkey result cache, TLS), `DECKARD_INSTANCE_ID` (log field).
 Optional, for the owner history and the Gmail add-on: `DECKARD_OWNER_KEY`, `DECKARD_ADDON_KEY`
 (16+ characters each; without them those features are off), `DECKARD_OWNER_ID` (default `owner`),
 `DECKARD_COOKIE_SECURE=0` only for plain-http local testing.
@@ -155,16 +159,35 @@ The input is hostile, so:
 - No machine learning, no reputation or DNS lookups, no sandboxing: by design.
 - History is SQLite locally; the RDS PostgreSQL path is part of stage 5 and not written yet.
 
+## Cloud status
+
+Design: [docs/CLOUD_ARCHITECTURE_SPECIFICATION_FIXED.md](docs/CLOUD_ARCHITECTURE_SPECIFICATION_FIXED.md).
+Deployment sequence: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Decisions C1-C20: [docs/DECISIONS.md](docs/DECISIONS.md).
+
+CloudFront (HTTPS) -> ALB (CloudFront prefix list + secret header) -> 2 x EC2 t3.micro in two
+AZs (Docker, image from ECR) -> RDS PostgreSQL 16 (private, TLS) and ElastiCache Valkey
+Serverless (private, TLS + RBAC). Secrets Manager, SSM Session Manager (no SSH), CloudWatch
+(JSON app logs, agent RAM/disk metrics, 10 alarms, SNS, `Deckard-Overview` dashboard).
+
+Verified locally: Python tests (including PostgreSQL 16 and Valkey 8 in containers), Gmail add-on
+tests, Docker image smoke tests (SQLite mode, and cloud mode against local PostgreSQL/Valkey),
+`terraform fmt` and `terraform validate`.
+Not verified yet (needs AWS and approval): `terraform plan/apply`, everything in DEPLOYMENT.md
+step 6, live Gmail, performance measurements, `terraform destroy`.
+
+```bash
+# real-backend tests (local containers): see the header of tests/test_cloud.py
+DECKARD_TEST_PG_HOST=127.0.0.1 DECKARD_TEST_PG_PORT=55432 DECKARD_TEST_CACHE_HOST=127.0.0.1 DECKARD_TEST_CACHE_PORT=56379 python -m pytest -q tests/test_cloud.py
+```
+
 ## Not done yet
 
-- Stage 5: Terraform (2 EC2 in 2 AZs, ALB, RDS, security groups, IAM). Needs an AWS account and
-  approval before any `terraform apply`.
-- Stage 6: CloudWatch monitoring, failover test, screenshots.
-- Stage 7 remote part: private GitHub repository (needs approval to push).
+- AWS deployment (Terraform apply), monitoring demo, failover test, cache performance
+  measurements, screenshots, and destroy. All need explicit approval.
+- Private GitHub repository (needs approval to push).
 - Gmail add-on: code and local tests done; **not yet installed or tested live in Gmail** (needs the
   HTTPS endpoint). Whether Gmail returns the original MIME under the action scope is still open; see
   [gmail-addon/README.md](gmail-addon/README.md).
-- Bonus: ElastiCache.
 
 ## Test data
 
