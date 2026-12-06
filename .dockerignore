@@ -1,0 +1,14 @@
+# Allowlist: the build context holds only what the image needs. Everything else (.git, .venv,
+# .idea, caches, *.db history, .env and other secrets, docs, tests and email samples,
+# the Gmail add-on) stays out by default, including files added later.
+*
+!requirements.txt
+!deckard/
+
+# Never inside the allowed package either.
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*.sqlite3
+**/.env
+**/*.eml
