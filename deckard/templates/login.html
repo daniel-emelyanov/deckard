@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main_class %}page page-narrow{% endblock %}
+{% block content %}
+<section class="panel login-panel">
+  <p class="eyebrow">Owner access</p>
+  <h1 class="page-title">Sign in</h1>
+  {% if not configured %}
+    <p class="callout tone-unknown" role="alert">Sign-in is not configured on this server.</p>
+  {% else %}
+    <p class="muted">Your history and saved reports, including scans from the Gmail add-on, are visible only after sign-in.</p>
+    {% if error %}<p class="callout tone-critical" role="alert">{{ error }}</p>{% endif %}
+    <form class="login-form" action="/login" method="post">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label class="field-label" for="key">Access key</label>
+      <input class="field" id="key" name="key" type="password" autocomplete="current-password" required>
+      <button class="btn btn-primary" type="submit">Sign in</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

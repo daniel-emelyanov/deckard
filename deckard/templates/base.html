@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 {% set path = request.url.path %}
+{% set owner = session_owner(request) %}
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
@@ -20,6 +21,14 @@
       <nav class="nav" aria-label="Main">
         <a href="/" {% if path != "/history" %}aria-current="page"{% endif %}>Scan</a>
         <a href="/history" {% if path == "/history" %}aria-current="page"{% endif %}>History</a>
+        {% if owner %}
+        <form class="nav-form" action="/logout" method="post">
+          <span class="nav-user mono">{{ owner }}</span>
+          <button class="nav-button" type="submit">Sign out</button>
+        </form>
+        {% else %}
+        <a href="/login" {% if path == "/login" %}aria-current="page"{% endif %}>Sign in</a>
+        {% endif %}
       </nav>
     </div>
   </header>

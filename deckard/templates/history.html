@@ -6,6 +6,8 @@
     <p class="eyebrow">Event log</p>
     <h1 class="page-title">Scan history</h1>
     <p class="page-meta">Latest {{ scans | length }} scan(s), newest first. Summaries only: email bodies are never stored.</p>
+    {% if owner %}<p class="page-meta">Your scans (uploads while signed in and Gmail add-on scans). Open a row's time for its full report.</p>
+    {% else %}<p class="page-meta">Anonymous uploads. <a href="/login?next=/history">Sign in</a> to see your own history and Gmail scans.</p>{% endif %}
   </div>
   <div class="actions"><a class="btn btn-primary" href="/">New scan</a></div>
 </div>

@@ -9,6 +9,7 @@
     <p class="eyebrow">Analysis report</p>
     <h1 class="page-title">Threat assessment</h1>
     <p class="page-meta mono">scan {{ report.metadata.scan_id }} · {{ report.metadata.timestamp.strftime("%Y-%m-%d %H:%M:%S") }} UTC</p>
+    {% if saved %}<p class="page-meta">Saved to your history · <a href="/report/{{ report.metadata.scan_id }}">permanent link</a></p>{% endif %}
   </div>
   <div class="actions">
     <a class="btn btn-primary" href="/">New scan</a>
@@ -55,6 +56,14 @@
 </div>
 {% endif %}
 
+{% if input_mode == "gmail_fields" %}
+<div class="callout tone-medium" role="note">
+  <strong>Limited coverage: Gmail reduced input.</strong>
+  Gmail did not give the add-on the original message, so only From, Reply-To, Subject and the message body were
+  analyzed. Header, authentication and attachment checks did not run and are shown as undetermined.
+</div>
+{% endif %}
+
 {% if risk.data_sufficiency.value != "sufficient" %}
 <div class="callout {{ 'tone-unknown' if insufficient else 'tone-medium' }}" role="note">
   <strong>Data sufficiency: {{ risk.data_sufficiency.value | upper }}.</strong>
@@ -80,7 +89,11 @@
   <section class="panel" aria-labelledby="email-title">
     <h2 class="panel-title" id="email-title">Email</h2>
     <dl class="info">
+      {% if source == "gmail" %}
+      <div><dt>Source</dt><dd>Gmail add-on <span class="mono muted">({{ "original message" if input_mode == "raw_mime" else "reduced input" }})</span></dd></div>
+      {% else %}
       <div><dt>File</dt><dd class="mono">{{ filename or "Not available" }}</dd></div>
+      {% endif %}
       <div><dt>Sender</dt><dd class="mono">{{ report.email_summary.sender or "Not available" }}</dd></div>
       <div><dt>Subject</dt><dd>{{ report.email_summary.subject or "Not available" }}</dd></div>
       <div><dt>Message-ID</dt><dd class="mono">{{ report.email_summary.message_id or "Not available" }}</dd></div>

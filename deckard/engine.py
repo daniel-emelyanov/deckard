@@ -8,14 +8,23 @@ from enum import Enum
 
 from deckard.analyzers import attachment, authentication, content, header, sender, url
 from deckard.models import (
+    AnalysisStatus,
     AnalysisSummary,
+    AnalyzerName,
     AnalyzerResult,
+    DataSufficiency,
+    DecisionMethod,
     DetectionReport,
     EmailSummary,
+    Evidence,
     ParsedEmail,
+    RiskAssessment,
+    RiskLevel,
     RuleEvaluation,
     RuleStatus,
     ScanMetadata,
+    Severity,
+    Verdict,
     status_of,
 )
 from deckard.parser import parse_email
@@ -87,6 +96,20 @@ def scan_bytes(data: bytes) -> DetectionReport:
     return analyze(parse_email(data))
 
 
+def matched_in_order(report: DetectionReport, policy=DEFAULT_POLICY) -> list[tuple[str, RuleEvaluation, int]]:
+    """Matched rules as (analyzer, evaluation, weight): a critical-override rule first, then by
+    score contribution, largest first; stable (ruleset order) within ties. Used by the web report
+    and the Gmail card, so both list findings in the same order."""
+    risk = report.risk_assessment
+    overrides = set(risk.triggering_rule_ids) if risk.decision_method == DecisionMethod.CRITICAL_OVERRIDE else set()
+    found = [
+        (r.analyzer_name.value, e, policy.weights[e.rule_id])
+        for r in report.analyzer_results for e in r.rule_evaluations if e.status == RuleStatus.MATCHED
+    ]
+    found.sort(key=lambda m: (m[1].rule_id not in overrides, -m[2]))
+    return found
+
+
 def email_summary(email: ParsedEmail) -> EmailSummary:
     return EmailSummary(
         message_id=email.headers.message_id if email.headers else None,
@@ -110,3 +133,30 @@ def _plain(value):
     if isinstance(value, datetime):
         return value.isoformat()
     return value
+
+
+def report_from_dict(data: dict) -> DetectionReport:
+    """Inverse of report_to_dict, for reports read back from history storage."""
+    meta, risk = data["metadata"], data["risk_assessment"]
+    return DetectionReport(
+        metadata=ScanMetadata(meta["scan_id"], datetime.fromisoformat(meta["timestamp"]), meta["engine_version"],
+                              meta["ruleset_version"], meta["scoring_version"], meta["execution_time_ms"]),
+        email_summary=EmailSummary(**data["email_summary"]),
+        analysis_summary=AnalysisSummary(**{**data["analysis_summary"],
+                                            "status": AnalysisStatus(data["analysis_summary"]["status"])}),
+        risk_assessment=RiskAssessment(
+            risk["score"], RiskLevel(risk["risk_level"]), Verdict(risk["verdict"]),
+            DecisionMethod(risk["decision_method"]), list(risk["triggering_rule_ids"]),
+            DataSufficiency(risk["data_sufficiency"]), risk["explanation"],
+        ),
+        analyzer_results=[
+            AnalyzerResult(
+                AnalyzerName(r["analyzer_name"]), AnalysisStatus(r["status"]), r["execution_time_ms"],
+                [RuleEvaluation(e["rule_id"], e["rule_name"], RuleStatus(e["status"]), Severity(e["severity"]),
+                                e["description"], [Evidence(**ev) for ev in e["evidence"]], e["reason"])
+                 for e in r["rule_evaluations"]],
+                r["error_message"],
+            )
+            for r in data["analyzer_results"]
+        ],
+    )

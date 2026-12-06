@@ -216,15 +216,20 @@ def _sender(msg: EmailMessage) -> ParsedSender | str:
     from_values = msg.get_all("From")
     if not from_values:
         return "no From header"
+    return sender_from_values([str(v) for v in from_values], [str(v) for v in msg.get_all("Reply-To", [])])
+
+
+def sender_from_values(from_values: list[str], reply_to_values: list[str]) -> ParsedSender:
+    """From / Reply-To header values -> ParsedSender. Shared by the MIME path and the Gmail fields path."""
     # Several mailboxes or several From headers: the first parseable mailbox is used.
-    pairs = getaddresses([str(v) for v in from_values])
+    pairs = getaddresses(from_values)
     display, address = next(((n, a) for n, a in pairs if a and "@" in a), ("", None))
     if address is None:
-        display = str(from_values[0]).split("<")[0].strip().strip('"')
+        display = from_values[0].split("<")[0].strip().strip('"')
         domain = None
     else:
         domain = address.rsplit("@", 1)[1].strip("[]. ").lower() or None
-    reply_to = [a for _, a in getaddresses([str(v) for v in msg.get_all("Reply-To", [])]) if a]
+    reply_to = [a for _, a in getaddresses(reply_to_values) if a]
     return ParsedSender(display_name=display or None, address=address, domain=domain, reply_to_addresses=reply_to)
 
 

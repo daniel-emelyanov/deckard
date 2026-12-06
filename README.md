@@ -39,15 +39,23 @@ uvicorn deckard.web:app --port 8000
 | `POST /scan` | form upload (`file`), HTML result |
 | `GET /history` | scan history page |
 | `POST /api/scan` | multipart upload (`file`), returns `{"report": ..., "sender_history": ...}` |
-| `GET /api/history?limit=50` | history as JSON |
+| `GET /api/history?limit=50` | history as JSON (anonymous, or the signed-in owner's) |
 | `GET /health` | liveness for the load balancer |
+| `GET/POST /login`, `POST /logout` | owner sign-in (session cookie) |
+| `GET /report/<scan_id>` | a stored report, owner only (sign-in redirect if needed) |
+| `POST /api/gmail/scan` | Gmail add-on: raw MIME or reduced fields, bearer add-on key |
 
 Environment: `DECKARD_DB_PATH` (SQLite file, default `deckard_history.db`).
+Optional, for the owner history and the Gmail add-on: `DECKARD_OWNER_KEY`, `DECKARD_ADDON_KEY`
+(16+ characters each; without them those features are off), `DECKARD_OWNER_ID` (default `owner`),
+`DECKARD_COOKIE_SECURE=0` only for plain-http local testing.
+Anonymous uploads work exactly as before and never see the owner's scans.
 
 Tests:
 
 ```bash
 python -m pytest -q
+node --test "gmail-addon/tests/*.test.mjs"   # Gmail add-on (Node 18+, no npm packages)
 ```
 
 ## Example output
@@ -91,6 +99,8 @@ file bytes -> parser.parse_email -> ParsedEmail -> engine.analyze (6 analyzers, 
 | `deckard/web.py` | FastAPI app, upload limits, security headers |
 | `deckard/templates/`, `deckard/static/` | server-rendered UI: base layout, scan page, report, history; one CSS file, one small JS file (drag-and-drop, loading state) |
 | `deckard/cli.py` | command line |
+| `deckard/auth.py`, `deckard/gmail.py` | owner sign-in / add-on key; Gmail add-on input and card summary |
+| `gmail-addon/` | the Gmail add-on (Apps Script). Setup, scopes and demo: [gmail-addon/README.md](gmail-addon/README.md) |
 | `deckard/data/*.json` | brands, content patterns, extensions, shorteners, malicious list, thresholds |
 
 ### Indicators (assignment -> rules)
@@ -151,7 +161,10 @@ The input is hostile, so:
   approval before any `terraform apply`.
 - Stage 6: CloudWatch monitoring, failover test, screenshots.
 - Stage 7 remote part: private GitHub repository (needs approval to push).
-- Bonuses: Gmail add-on, ElastiCache.
+- Gmail add-on: code and local tests done; **not yet installed or tested live in Gmail** (needs the
+  HTTPS endpoint). Whether Gmail returns the original MIME under the action scope is still open; see
+  [gmail-addon/README.md](gmail-addon/README.md).
+- Bonus: ElastiCache.
 
 ## Test data
 

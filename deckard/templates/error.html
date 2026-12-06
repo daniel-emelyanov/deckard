@@ -3,9 +3,9 @@
 {% block main_class %}page page-narrow{% endblock %}
 {% block content %}
 <section class="panel error-panel" role="alert">
-  <p class="eyebrow">Upload rejected</p>
-  <h1 class="page-title">Could not scan the file</h1>
+  <p class="eyebrow">{{ eyebrow or "Upload rejected" }}</p>
+  <h1 class="page-title">{{ heading or "Could not scan the file" }}</h1>
   <p class="callout tone-critical">{{ message }}</p>
-  <a class="btn btn-primary" href="/">Try another file</a>
+  <a class="btn btn-primary" href="/">{{ "New scan" if heading else "Try another file" }}</a>
 </section>
 {% endblock %}

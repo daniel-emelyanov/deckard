@@ -5,22 +5,30 @@ Run: uvicorn deckard.web:app --port 8000
 Security: uploads are size-limited and only .txt/.eml are accepted; the file is parsed in memory
 and never saved; all email text is rendered through Jinja autoescaping and no URL from an email
 is ever made clickable; logs carry scan id, size and verdict only, never email content.
+
+Ownership: anonymous uploads work as before and go to the anonymous history. A signed-in owner
+(see auth.py) gets their own history and stored reports at /report/<scan_id>; the Gmail add-on
+posts to /api/gmail/scan with its own key and its scans go to the same owner's history.
 """
 
+import json
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from deckard import history
+from deckard import auth, gmail, history
 from deckard.data_files import config
-from deckard.engine import ENGINE_VERSION, RULESET_VERSION, report_to_dict, scan_bytes
-from deckard.models import AnalysisStatus, AnalyzerResult, DataSufficiency, RuleStatus
+from deckard.engine import (ENGINE_VERSION, RULESET_VERSION, matched_in_order, report_from_dict, report_to_dict,
+                            scan_bytes)
+from deckard.models import AnalysisStatus, AnalyzerResult, DataSufficiency, DetectionReport, RuleStatus
 from deckard.scoring import DEFAULT_POLICY, SCORING_VERSION
 
 log = logging.getLogger("deckard")
@@ -59,7 +67,16 @@ async def limits_and_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = "DENY"
+    if not request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"  # reports and history are private
     return response
+
+
+def session_owner(request: Request) -> str | None:
+    return auth.read_session(request.cookies.get(auth.SESSION_COOKIE))
+
+
+templates.env.globals["session_owner"] = session_owner
 
 
 async def read_upload(file: UploadFile) -> bytes:
@@ -75,10 +92,16 @@ async def read_upload(file: UploadFile) -> bytes:
     return data
 
 
-def run_scan(data: bytes, filename: str | None):
+def stored_record(report: DetectionReport, previous: dict, filename: str | None, source: str, input_mode: str) -> dict:
+    return {"report": report_to_dict(report), "sender_history": previous, "filename": filename,
+            "source": source, "input_mode": input_mode}
+
+
+def run_scan(data: bytes, filename: str | None, owner: str | None = None):
     report = scan_bytes(data)
-    previous = history.sender_history(report.email_summary.sender)
-    history.save_scan(report, filename)
+    previous = history.sender_history(report.email_summary.sender, owner)
+    record = stored_record(report, previous, filename, "upload", "file") if owner else None
+    history.save_scan(report, filename, owner=owner, stored_report=record)
     risk = report.risk_assessment
     log.info("scan id=%s bytes=%d verdict=%s score=%d sufficiency=%s",
              report.metadata.scan_id, len(data), risk.verdict.value, risk.score, risk.data_sufficiency.value)
@@ -147,43 +170,170 @@ async def scan_page(request: Request, file: UploadFile = File(...)):
         data = await read_upload(file)
     except HTTPException as exc:
         return templates.TemplateResponse(request, "error.html", {"message": exc.detail}, status_code=exc.status_code)
-    report, previous = run_scan(data, file.filename)
-    matched = [
-        (r.analyzer_name.value, e, DEFAULT_POLICY.weights[e.rule_id])
-        for r in report.analyzer_results for e in r.rule_evaluations if e.status == RuleStatus.MATCHED
-    ]
-    matched.sort(key=lambda m: -m[2])  # biggest score contribution first; stable within ties
+    owner = session_owner(request)
+    report, previous = run_scan(data, file.filename, owner)
+    return render_report(request, report, previous, file.filename, saved=owner is not None)
+
+
+def render_report(request: Request, report: DetectionReport, previous: dict, filename: str | None,
+                  saved: bool = False, source: str = "upload", input_mode: str = "file"):
     risk = report.risk_assessment
     return templates.TemplateResponse(request, "result.html", {
         "report": report,
         "risk": risk,
         "tone": risk_tone(risk.risk_level.value, risk.data_sufficiency.value),
         "analyzers": [analyzer_view(r) for r in report.analyzer_results],
-        "matched": matched,
+        "matched": matched_in_order(report),  # override rule first, then biggest contribution
         "weights": DEFAULT_POLICY.weights,
         "previous": previous,
-        "filename": file.filename,
+        "filename": filename,
+        "saved": saved,
+        "source": source,
+        "input_mode": input_mode,
     })
+
+
+@app.get("/report/{scan_id}", response_class=HTMLResponse)
+def report_page(request: Request, scan_id: str):
+    """A stored report, only for its owner. The scan id is a locator, not a credential."""
+    if not valid_scan_id(scan_id):
+        return not_found(request)
+    owner = session_owner(request)
+    if owner is None:
+        return RedirectResponse(f"/login?next=/report/{scan_id}", status_code=303)
+    record = history.load_report(scan_id, owner)
+    if record is None:  # unknown id and someone else's id get the same answer
+        return not_found(request)
+    return render_report(request, report_from_dict(record["report"]), record["sender_history"],
+                         record["filename"], saved=True, source=record["source"], input_mode=record["input_mode"])
+
+
+def valid_scan_id(value: str) -> bool:
+    try:
+        return str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def not_found(request: Request):
+    return templates.TemplateResponse(request, "error.html", {
+        "heading": "Report not found", "eyebrow": "Not found",
+        "message": "No report with this id exists in your history.",
+    }, status_code=404)
 
 
 @app.get("/history", response_class=HTMLResponse)
 def history_page(request: Request):
-    return templates.TemplateResponse(request, "history.html", {"scans": history.list_scans(200)})
+    owner = session_owner(request)
+    return templates.TemplateResponse(request, "history.html", {"scans": history.list_scans(200, owner),
+                                                                "owner": owner})
+
+
+# ---------------------------------------------------------------- sign-in (owner binding)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    return templates.TemplateResponse(request, "login.html", {
+        "next": auth.safe_next(next), "configured": auth.sign_in_configured(), "error": None,
+    }, status_code=200 if auth.sign_in_configured() else 503)
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login(request: Request, key: str = Form(""), next: str = Form("/")):
+    target = auth.safe_next(next)
+    owner = auth.check_owner_key(key)
+    if owner is None:
+        log.info("login outcome=rejected")
+        return templates.TemplateResponse(request, "login.html", {
+            "next": target, "configured": auth.sign_in_configured(),
+            "error": "That access key is not valid." if auth.sign_in_configured() else None,
+        }, status_code=401 if auth.sign_in_configured() else 503)
+    log.info("login outcome=ok")
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(auth.SESSION_COOKIE, auth.make_session(owner), max_age=auth.SESSION_SECONDS,
+                        httponly=True, secure=auth.cookie_secure(), samesite="lax", path="/")
+    return response
+
+
+@app.post("/logout")
+def logout():
+    response = RedirectResponse("/", status_code=303)
+    response.delete_cookie(auth.SESSION_COOKIE, path="/")
+    return response
 
 
 # ---------------------------------------------------------------- JSON
 
 
 @app.post("/api/scan")
-async def scan_api(file: UploadFile = File(...)):
+async def scan_api(request: Request, file: UploadFile = File(...)):
     data = await read_upload(file)
-    report, previous = run_scan(data, file.filename)
+    report, previous = run_scan(data, file.filename, session_owner(request))
     return {"report": report_to_dict(report), "sender_history": previous}
 
 
 @app.get("/api/history")
-def history_api(limit: int = 50):
-    return {"scans": history.list_scans(max(1, min(limit, 500)))}
+def history_api(request: Request, limit: int = 50):
+    return {"scans": history.list_scans(max(1, min(limit, 500)), session_owner(request))}
+
+
+# ---------------------------------------------------------------- Gmail add-on
+
+
+def gmail_error(status: int, code: str, detail: str, start: float) -> JSONResponse:
+    log.info("gmail_scan outcome=%s status=%d ms=%d", code, status, (time.perf_counter() - start) * 1000)
+    return JSONResponse({"error": code, "detail": detail}, status_code=status)
+
+
+async def read_body_limited(request: Request, limit: int) -> bytes | None:
+    """The request body, or None as soon as it grows past the limit (nothing is parsed before)."""
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@app.post("/api/gmail/scan")
+async def gmail_scan(request: Request):
+    """One message from the Gmail add-on: raw MIME (message/rfc822) or, if Gmail does not
+    provide it, the reduced JSON fields. Auth is the add-on key, independent of Gmail's token.
+    The message is parsed in memory and never stored; only the report summary and report are."""
+    start = time.perf_counter()
+    if not auth.addon_configured():
+        return gmail_error(503, "not_configured", "the Gmail add-on is not enabled on this server", start)
+    owner = auth.check_addon_header(request.headers.get("authorization"))
+    if owner is None:
+        return gmail_error(401, "unauthorized", "add-on key rejected", start)
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in (gmail.RAW_CONTENT_TYPE, "application/json"):
+        return gmail_error(415, "unsupported_type", "send message/rfc822 or application/json", start)
+
+    limit = config()["max_upload_bytes"]
+    body = await read_body_limited(request, limit)
+    if body is None:
+        return gmail_error(413, "too_large", f"message is larger than {limit} bytes", start)
+    if not body.strip():
+        return gmail_error(400, "empty", "empty message", start)
+    parsed_json = None
+    if content_type == "application/json":
+        try:
+            parsed_json = gmail.validate_fields(json.loads(body.decode("utf-8")))
+        except (ValueError, UnicodeDecodeError):
+            return gmail_error(400, "bad_request", "invalid message fields", start)
+
+    report, input_mode = gmail.scan(body, content_type, parsed_json)
+    previous = history.sender_history(report.email_summary.sender, owner)
+    history.save_scan(report, None, owner=owner, source="gmail", input_mode=input_mode,
+                      stored_report=stored_record(report, previous, None, "gmail", input_mode))
+    risk = report.risk_assessment
+    log.info("gmail_scan outcome=ok id=%s mode=%s bytes=%d verdict=%s score=%d ms=%d",
+             report.metadata.scan_id, input_mode, len(body), risk.verdict.value, risk.score,
+             (time.perf_counter() - start) * 1000)
+    return gmail.card_summary(report, input_mode)
 
 
 @app.get("/health")

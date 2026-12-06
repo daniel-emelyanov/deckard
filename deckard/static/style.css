@@ -288,3 +288,21 @@ tbody tr:hover td { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ------------------------------------------------ sign-in (owner binding for the Gmail add-on) */
+.nav-form { display: flex; align-items: center; gap: 8px; margin: 0 0 0 8px; }
+.nav-user { color: var(--muted); font-size: 13px; }
+.nav-button {
+  padding: 8px 14px; color: var(--text-2); background: none; border: 0; font: inherit; font-size: 14px;
+  border-radius: var(--radius-sm); cursor: pointer;
+}
+.nav-button:hover { color: var(--text); background: var(--surface-2); }
+.login-panel { display: grid; gap: 14px; }
+.login-panel .callout { margin: 0; color: var(--text); }
+.login-form { display: grid; gap: 10px; justify-items: start; }
+.field-label { font-size: 13px; color: var(--text-2); }
+.field {
+  width: 100%; padding: 10px 12px; font: inherit; color: var(--text);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.field:focus { outline: 2px solid var(--brand); outline-offset: 1px; }

@@ -11,14 +11,14 @@
     {% for s in scans %}
       {% set tone = risk_tone(s.risk_level, s.data_sufficiency) %}
       <tr>
-        <td class="mono nowrap">{{ s.created_at[:19] | replace("T", " ") }}</td>
+        <td class="mono nowrap">{% if s.owner %}<a href="/report/{{ s.scan_id }}">{{ s.created_at[:19] | replace("T", " ") }}</a>{% else %}{{ s.created_at[:19] | replace("T", " ") }}{% endif %}</td>
         <td class="mono clip" title="{{ s.sender or '' }}">{{ s.sender or "-" }}</td>
         <td class="clip" title="{{ s.subject or '' }}">{{ s.subject or "-" }}</td>
         <td class="mono num">{{ s.score }}</td>
         <td><span class="badge tone-{{ tone }}"><span class="dot" aria-hidden="true"></span>{{ s.risk_level | upper }}</span></td>
         <td class="nowrap">{{ s.verdict | replace("_", " ") }}</td>
         <td class="mono nowrap{% if s.data_sufficiency != 'sufficient' %} warn-text{% endif %}">{{ s.data_sufficiency }}</td>
-        <td class="mono clip clip-sm muted">{{ s.filename or "-" }}</td>
+        <td class="mono clip clip-sm muted">{{ s.filename or ("Gmail" if s.source == "gmail" else "-") }}</td>
       </tr>
     {% endfor %}
     </tbody>

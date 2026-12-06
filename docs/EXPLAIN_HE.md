@@ -61,3 +61,15 @@ py -3.14 -m venv .venv
 
 **שאלה צפויה:** למה לא React? – שלושה מסכים, בלי state מורכב. רינדור בצד השרת + CSP קשוח = פחות קוד ופחות משטח תקיפה.
 **שאלה צפויה:** איך מוודאים שאין XSS בממשק החדש? – autoescape של Jinja, `textContent` בלבד ב-JS, CSP בלי inline, ובדיקות ב-`tests/test_web.py`.
+
+## תוסף Gmail (בונוס)
+- **מסלול:** פתיחת מייל מציגה כרטיס עם כפתור "Scan with Deckard" והסבר. לא נקרא שום תוכן ולא נשלחת בקשה. בלחיצה: `setCurrentMessageAccessToken(e.gmail.accessToken)`, אחר כך `getMessageById(e.gmail.messageId).getRawContent()`, ואחר כך `POST /api/gmail/scan` עם `message/rfc822` ומפתח התוסף (Bearer). השרת מריץ את אותו pipeline כמו העלאת קובץ. הכרטיס מציג verdict, ציון ועד 3 ממצאים, ו-"See Full Analysis" פותח את `/report/<scan_id>`.
+- **קבצים:** `gmail-addon/*.js` (לקוח דק), `deckard/gmail.py` (מצבי קלט, סיכום לכרטיס), `deckard/auth.py` (בעלים), `deckard/web.py` (נתיבים חדשים), `deckard/history.py` (owner, דוחות שמורים).
+- **Scopes:** `gmail.addons.execute`, `gmail.addons.current.message.action`, `script.external_request`. בלי גישה לכל התיבה, בלי thread ובלי כתיבה.
+- **שאלה פתוחה:** התיעוד של Google לא מבטיח ש-`getRawContent()` עובד עם action scope. אם הוא נכשל, נשלחים רק From, Reply-To, Subject והגוף. השרת מסמן headers, authentication ו-attachments כ-unavailable, החוקים שלהם יוצאים UNDETERMINED, והכרטיס והדוח מציגים "Limited coverage". עוד לא נבדק בהתקנה חיה.
+- **בעלות:** לא היו משתמשים. הוספתי בעלים יחיד עם שני סודות: `DECKARD_OWNER_KEY` להתחברות בדפדפן (cookie חתום ב-HMAC) ו-`DECKARD_ADDON_KEY` לתוסף. סוד חסר פירושו שהשירות סגור. העלאות אנונימיות עובדות כמו קודם, אבל לא רואות סריקות של הבעלים.
+- **אבטחה:** הטוקן של Gmail לא יוצא מ-Apps Script. אין redirects. מגבלת 1MiB בצד הלקוח ובצד השרת, כולל ספירה בזמן קריאה. escape לכל טקסט בכרטיס. בלוגים רק מזהה סריקה, תוצאה ומשך.
+
+**שאלה צפויה:** מה מונע ממי שיודע scan id לראות דוח? – הדוח נשמר רק לסריקות של בעלים, והגישה דורשת session של אותו בעלים. מזהה לא קיים ומזהה של מישהו אחר מקבלים 404 זהה.
+**שאלה צפויה:** למה לא לבקש `mail.google.com` ולקבל MIME מלא בוודאות? – זו גישה לכל התיבה, כולל מחיקה. העיקרון הוא least privilege. עדיף כיסוי מוגבל ומסומן בכנות.
+**שאלה צפויה:** למה שני מפתחות? – מפתח תוסף שדלף לא פותח את ממשק הווב, ולהפך.

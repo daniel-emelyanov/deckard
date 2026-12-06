@@ -1,0 +1,33 @@
+{
+  "timeZone": "Etc/UTC",
+  "runtimeVersion": "V8",
+  "exceptionLogging": "STACKDRIVER",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/gmail.addons.execute",
+    "https://www.googleapis.com/auth/gmail.addons.current.message.action",
+    "https://www.googleapis.com/auth/script.external_request"
+  ],
+  "urlFetchWhitelist": [
+    "https://deckard.example.com/api/gmail/scan"
+  ],
+  "addOns": {
+    "common": {
+      "name": "Deckard",
+      "logoUrl": "https://deckard.example.com/static/deckard_icon.png",
+      "layoutProperties": {
+        "primaryColor": "#EF2028"
+      },
+      "openLinkUrlPrefixes": [
+        "https://deckard.example.com/report/"
+      ]
+    },
+    "gmail": {
+      "contextualTriggers": [
+        {
+          "unconditional": {},
+          "onTriggerFunction": "onGmailMessageOpen"
+        }
+      ]
+    }
+  }
+}
