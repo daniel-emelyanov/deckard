@@ -10,7 +10,10 @@ Two input modes (docs/DECISIONS.md G1, G2):
                 are UNDETERMINED and data sufficiency is at most LIMITED. Nothing is invented.
 """
 
-from deckard.engine import analyze, matched_in_order
+import json
+
+from deckard import cache
+from deckard.engine import matched_in_order
 from deckard.links import collect_urls, html_to_text
 from deckard.models import (
     AnalysisStatus,
@@ -61,11 +64,21 @@ def validate_fields(data) -> dict:
     return data
 
 
-def scan(body: bytes, content_type: str, parsed_json=None) -> tuple[DetectionReport, str]:
-    """Run the normal detection pipeline on either input mode."""
+def scan(body: bytes, content_type: str, parsed_json=None) -> tuple[DetectionReport, str, str]:
+    """Run the normal detection pipeline on either input mode, through the result cache.
+    Returns (report, input mode, cache outcome).
+
+    Cache identity (docs/DECISIONS.md C6): raw MIME is keyed on the exact bytes; reduced fields
+    on a canonical JSON form of the validated fields (sorted keys), so the same fields in another
+    order or spacing share a key. The input mode is part of the key, so a reduced-input result
+    (limited coverage) is never served for full MIME or the other way round."""
     if content_type == RAW_CONTENT_TYPE:
-        return analyze(parse_email(body)), RAW_MIME
-    return analyze(parse_fields(validate_fields(parsed_json))), GMAIL_FIELDS
+        report, outcome = cache.detect(body, RAW_MIME, parse_email)
+        return report, RAW_MIME, outcome
+    fields = validate_fields(parsed_json)
+    canonical = json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    report, outcome = cache.detect(canonical, GMAIL_FIELDS, lambda _: parse_fields(fields))
+    return report, GMAIL_FIELDS, outcome
 
 
 def card_summary(report: DetectionReport, input_mode: str) -> dict:

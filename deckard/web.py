@@ -4,7 +4,11 @@ Run: uvicorn deckard.web:app --port 8000
 
 Security: uploads are size-limited and only .txt/.eml are accepted; the file is parsed in memory
 and never saved; all email text is rendered through Jinja autoescaping and no URL from an email
-is ever made clickable; logs carry scan id, size and verdict only, never email content.
+is ever made clickable; logs are JSON events with scan id, size, timing and verdict only, never
+email content (deckard/logs.py).
+
+Cloud (docs/DECISIONS.md C1-C10): history goes to PostgreSQL when DECKARD_DB_HOST is set, and
+detection results are cached in Valkey when DECKARD_CACHE_HOST is set. Neither is needed locally.
 
 Ownership: anonymous uploads work as before and go to the anonymous history. A signed-in owner
 (see auth.py) gets their own history and stored reports at /report/<scan_id>; the Gmail add-on
@@ -20,28 +24,47 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from deckard import auth, gmail, history
+from deckard import auth, cache, gmail, history, logs
 from deckard.data_files import config
-from deckard.engine import (ENGINE_VERSION, RULESET_VERSION, matched_in_order, report_from_dict, report_to_dict,
-                            scan_bytes)
+from deckard.engine import ENGINE_VERSION, RULESET_VERSION, matched_in_order, report_from_dict, report_to_dict
+from deckard.parser import parse_email
 from deckard.models import AnalysisStatus, AnalyzerResult, DataSufficiency, DetectionReport, RuleStatus
 from deckard.scoring import DEFAULT_POLICY, SCORING_VERSION
 
 log = logging.getLogger("deckard")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logs.setup()
 
 BASE = Path(__file__).parent
 MULTIPART_OVERHEAD = 16 * 1024  # form boundaries and part headers around the file
 
 
+def event(level: int, name: str, **fields) -> None:
+    log.log(level, name, extra={"fields": fields})
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    history.init_db()
+    backend = history.backend_name()
+    try:
+        history.init_db()
+    except history.DatabaseError as exc:
+        # Without its history database the app cannot serve scans. Exit; Docker's restart
+        # policy starts it again (with back-off) until the database is reachable.
+        event(logging.ERROR, "database_connection_failure", operation="init", backend=backend,
+              error_type=type(exc).__name__)
+        history.close()
+        raise
+    event(logging.INFO, "application_startup", version=ENGINE_VERSION, backend=backend,
+          cache="on" if cache.enabled() else "off")
     yield
+    event(logging.INFO, "application_shutdown")
+    history.close()
+    cache.close()
 
 
 app = FastAPI(title="Deckard", version=ENGINE_VERSION, lifespan=lifespan)
@@ -72,6 +95,24 @@ async def limits_and_headers(request: Request, call_next):
     return response
 
 
+async def database_unavailable(request: Request, exc: Exception):
+    """History database down: a clear 503 instead of a stack trace. Only the error type is logged."""
+    event(logging.ERROR, "database_connection_failure", operation="request", backend=history.backend_name(),
+          error_type=type(exc).__name__, path=request.url.path)
+    return JSONResponse({"detail": "scan history is temporarily unavailable"}, status_code=503)
+
+
+for _error_class in history.DatabaseError:
+    app.add_exception_handler(_error_class, database_unavailable)
+
+
+@app.exception_handler(Exception)
+async def unhandled(request: Request, exc: Exception):
+    """Last resort: log the exception type only (its text may echo input), answer a generic 500."""
+    event(logging.ERROR, "unhandled_exception", error_type=type(exc).__name__, path=request.url.path)
+    return JSONResponse({"detail": "internal error"}, status_code=500)
+
+
 def session_owner(request: Request) -> str | None:
     return auth.read_session(request.cookies.get(auth.SESSION_COOKIE))
 
@@ -84,10 +125,12 @@ async def read_upload(file: UploadFile) -> bytes:
     name = (file.filename or "").lower()
     allowed = config()["allowed_extensions"]
     if not any(name.endswith(ext) for ext in allowed):
+        event(logging.WARNING, "invalid_input", reason="extension", source="upload")
         raise HTTPException(400, f"only {', '.join(allowed)} files are accepted")
     limit = config()["max_upload_bytes"]
     data = await file.read(limit + 1)  # read at most one byte past the limit
     if len(data) > limit:
+        event(logging.WARNING, "invalid_input", reason="too_large", source="upload")
         raise HTTPException(413, f"file is larger than {limit} bytes")
     return data
 
@@ -97,14 +140,25 @@ def stored_record(report: DetectionReport, previous: dict, filename: str | None,
             "source": source, "input_mode": input_mode}
 
 
+def log_completed(report: DetectionReport, start: float, source: str, input_mode: str, size: int,
+                  outcome: str) -> None:
+    risk = report.risk_assessment
+    event(logging.INFO, "scan_completed", scan_id=report.metadata.scan_id, source=source, input_mode=input_mode,
+          bytes=size, cache=outcome, verdict=risk.verdict.value, risk_score=risk.score,
+          data_sufficiency=risk.data_sufficiency.value, detection_ms=report.metadata.execution_time_ms,
+          duration_ms=round((time.perf_counter() - start) * 1000, 1))
+
+
 def run_scan(data: bytes, filename: str | None, owner: str | None = None):
-    report = scan_bytes(data)
+    """Detect (cache or engine), then persist a new history record: every scan, including a cache
+    hit, gets its own scan id, timestamp and row. Blocking work; called in a worker thread."""
+    start = time.perf_counter()
+    event(logging.INFO, "scan_started", source="upload", input_mode="file", bytes=len(data))
+    report, outcome = cache.detect(data, "file", parse_email)
     previous = history.sender_history(report.email_summary.sender, owner)
     record = stored_record(report, previous, filename, "upload", "file") if owner else None
     history.save_scan(report, filename, owner=owner, stored_report=record)
-    risk = report.risk_assessment
-    log.info("scan id=%s bytes=%d verdict=%s score=%d sufficiency=%s",
-             report.metadata.scan_id, len(data), risk.verdict.value, risk.score, risk.data_sufficiency.value)
+    log_completed(report, start, "upload", "file", len(data), outcome)
     return report, previous
 
 
@@ -171,7 +225,7 @@ async def scan_page(request: Request, file: UploadFile = File(...)):
     except HTTPException as exc:
         return templates.TemplateResponse(request, "error.html", {"message": exc.detail}, status_code=exc.status_code)
     owner = session_owner(request)
-    report, previous = run_scan(data, file.filename, owner)
+    report, previous = await run_in_threadpool(run_scan, data, file.filename, owner)
     return render_report(request, report, previous, file.filename, saved=owner is not None)
 
 
@@ -244,12 +298,12 @@ def login(request: Request, key: str = Form(""), next: str = Form("/")):
     target = auth.safe_next(next)
     owner = auth.check_owner_key(key)
     if owner is None:
-        log.info("login outcome=rejected")
+        event(logging.WARNING, "login", outcome="rejected")
         return templates.TemplateResponse(request, "login.html", {
             "next": target, "configured": auth.sign_in_configured(),
             "error": "That access key is not valid." if auth.sign_in_configured() else None,
         }, status_code=401 if auth.sign_in_configured() else 503)
-    log.info("login outcome=ok")
+    event(logging.INFO, "login", outcome="ok")
     response = RedirectResponse(target, status_code=303)
     response.set_cookie(auth.SESSION_COOKIE, auth.make_session(owner), max_age=auth.SESSION_SECONDS,
                         httponly=True, secure=auth.cookie_secure(), samesite="lax", path="/")
@@ -269,7 +323,7 @@ def logout():
 @app.post("/api/scan")
 async def scan_api(request: Request, file: UploadFile = File(...)):
     data = await read_upload(file)
-    report, previous = run_scan(data, file.filename, session_owner(request))
+    report, previous = await run_in_threadpool(run_scan, data, file.filename, session_owner(request))
     return {"report": report_to_dict(report), "sender_history": previous}
 
 
@@ -282,7 +336,8 @@ def history_api(request: Request, limit: int = 50):
 
 
 def gmail_error(status: int, code: str, detail: str, start: float) -> JSONResponse:
-    log.info("gmail_scan outcome=%s status=%d ms=%d", code, status, (time.perf_counter() - start) * 1000)
+    event(logging.WARNING, "invalid_input", source="gmail", reason=code, status=status,
+          duration_ms=round((time.perf_counter() - start) * 1000, 1))
     return JSONResponse({"error": code, "detail": detail}, status_code=status)
 
 
@@ -325,14 +380,17 @@ async def gmail_scan(request: Request):
         except (ValueError, UnicodeDecodeError):
             return gmail_error(400, "bad_request", "invalid message fields", start)
 
-    report, input_mode = gmail.scan(body, content_type, parsed_json)
+    return await run_in_threadpool(run_gmail_scan, body, content_type, parsed_json, owner, start)
+
+
+def run_gmail_scan(body: bytes, content_type: str, parsed_json, owner: str, start: float) -> dict:
+    """Detect (cache or engine), then persist a new owned record with its full report."""
+    event(logging.INFO, "scan_started", source="gmail", bytes=len(body))
+    report, input_mode, outcome = gmail.scan(body, content_type, parsed_json)
     previous = history.sender_history(report.email_summary.sender, owner)
     history.save_scan(report, None, owner=owner, source="gmail", input_mode=input_mode,
                       stored_report=stored_record(report, previous, None, "gmail", input_mode))
-    risk = report.risk_assessment
-    log.info("gmail_scan outcome=ok id=%s mode=%s bytes=%d verdict=%s score=%d ms=%d",
-             report.metadata.scan_id, input_mode, len(body), risk.verdict.value, risk.score,
-             (time.perf_counter() - start) * 1000)
+    log_completed(report, start, "gmail", input_mode, len(body), outcome)
     return gmail.card_summary(report, input_mode)
 
 

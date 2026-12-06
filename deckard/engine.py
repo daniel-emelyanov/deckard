@@ -1,5 +1,6 @@
 """Runs every rule of every analyzer, catches rule errors, and builds the DetectionReport."""
 
+import logging
 import time
 import uuid
 from dataclasses import asdict
@@ -30,6 +31,8 @@ from deckard.models import (
 from deckard.parser import parse_email
 from deckard.scoring import DEFAULT_POLICY, assess_risk, validate_policy
 
+log = logging.getLogger("deckard")
+
 ENGINE_VERSION = "1.0.0"
 RULESET_VERSION = "1.0"
 
@@ -57,6 +60,8 @@ def run_analyzer(module, email: ParsedEmail) -> AnalyzerResult:
             rule.rule_id, rule.name, result.status, rule.severity, rule.description,
             evidence=result.evidence, reason=result.reason,
         ))
+    if errors:  # rule id + exception type only, never the message
+        log.error("analyzer_failure", extra={"fields": {"analyzer": module.ANALYZER.value, "errors": errors}})
     return AnalyzerResult(
         analyzer_name=module.ANALYZER,
         status=status_of([e.status for e in evaluations]),

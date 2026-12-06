@@ -4,6 +4,7 @@
 *
 !requirements.txt
 !deckard/
+!certs/rds-global-bundle.pem
 
 # Never inside the allowed package either.
 **/__pycache__

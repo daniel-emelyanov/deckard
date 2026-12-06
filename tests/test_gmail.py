@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from deckard import auth
 from deckard.data_files import config
 from deckard.engine import scan_bytes
+from deckard.logs import JsonFormatter
 from tests.conftest import eml
 
 OWNER_KEY = "owner-key-for-tests-0123456789"
@@ -261,10 +262,14 @@ def test_logout_ends_access(owner, sample):
 def test_message_body_is_neither_stored_nor_logged(client, env, caplog):
     marker = "zebra-quartz-unique-body-marker"
     data = eml(["Subject: Lunch plans"], body=f"See you at noon. {marker}")
-    with caplog.at_level(logging.INFO, logger="deckard"):
+    with caplog.at_level(logging.INFO):
         s = gmail_scan(client, data).json()
-    assert marker not in caplog.text and "Lunch plans" not in caplog.text
-    assert s["scan_id"] in caplog.text
+    lines = [JsonFormatter().format(r) for r in caplog.records]  # exactly what goes to CloudWatch
+    out = "\n".join(lines)
+    assert marker not in out and "Lunch plans" not in out and "shop.example" not in out
+    events = [json.loads(line) for line in lines]
+    done = [e for e in events if e["event"] == "scan_completed"]
+    assert done and done[0]["scan_id"] == s["scan_id"] and done[0]["source"] == "gmail"
     raw = (env / "test.db").read_bytes()
     assert marker.encode() not in raw
 
