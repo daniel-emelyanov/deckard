@@ -270,10 +270,11 @@ locals {
     }
     network = {
       title = "EC2 network bytes", region = local.region, view = "timeSeries", stat = "Sum", period = 300
-      metrics = flatten([for k, d in local.per_instance : [
-        concat(["AWS/EC2", "NetworkIn"], d, [{ label = "ec2-${k} in" }]),
-        concat(["AWS/EC2", "NetworkOut"], d, [{ label = "ec2-${k} out" }]),
-      ]])
+      # concat, not flatten: flatten would also flatten each metric array into loose strings.
+      metrics = concat(
+        [for k, d in local.per_instance : concat(["AWS/EC2", "NetworkIn"], d, [{ label = "ec2-${k} in" }])],
+        [for k, d in local.per_instance : concat(["AWS/EC2", "NetworkOut"], d, [{ label = "ec2-${k} out" }])],
+      )
     }
     status = {
       title   = "EC2 status check failed", region = local.region, view = "timeSeries", stat = "Maximum", period = 60
