@@ -190,5 +190,5 @@ Operator notes from this run:
 - Windows Docker's credential store rejects the ECR token ("The stub received bad data"). Push
   with a temporary `DOCKER_CONFIG` that holds an `auths` entry, and delete it afterwards.
 - In PowerShell, quote `"-target=..."` arguments. Prepend
-  `$env:ProgramFiles\Amazon\SessionManagerPluginin` to `$env:Path` in the same process as
+  `$env:ProgramFiles\Amazon\SessionManagerPlugin\bin` to `$env:Path` in the same process as
   `aws ssm start-session`.
