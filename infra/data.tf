@@ -56,10 +56,9 @@ resource "aws_elasticache_user" "app" {
   engine        = "valkey"
   access_string = "on ~deckard:* -@all +get +set +ping"
 
-  authentication_mode {
-    type = "password"
-  }
-  passwords_wo         = ephemeral.random_password.cache_app.result # write-only: never in state
+  # Password authentication via a write-only password (never in state). The provider rejects an
+  # authentication_mode block together with passwords_wo; the password implies the mode.
+  passwords_wo         = ephemeral.random_password.cache_app.result
   passwords_wo_version = var.secrets_version
 }
 
