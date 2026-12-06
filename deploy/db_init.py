@@ -47,21 +47,33 @@ def read_secret(arn: str, profile: str, region: str) -> dict:
 def statements(app_user: str, app_password: str, database: str) -> list:
     user = sql.Identifier(app_user)
     return [
-        # Role: login only. No superuser, no CREATEDB/CREATEROLE, bounded connections.
+        # Role: login only, no CREATEDB/CREATEROLE, bounded connections. New roles are never
+        # superusers; RDS's admin is not a superuser either, so it may not even state NOSUPERUSER
+        # (verified after creation instead, see check_role).
         sql.SQL("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = {name}) "
                 "THEN CREATE ROLE {user} LOGIN; END IF; END $$").format(name=sql.Literal(app_user), user=user),
         # The password travels inside the TLS session; RDS does not log statements by default.
-        sql.SQL("ALTER ROLE {user} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT "
+        sql.SQL("ALTER ROLE {user} WITH LOGIN NOCREATEDB NOCREATEROLE NOINHERIT "
                 "CONNECTION LIMIT 20 PASSWORD {pw}").format(user=user, pw=sql.Literal(app_password)),
         # Database: only connect; nobody else (PUBLIC) gets default access.
         sql.SQL("REVOKE ALL ON DATABASE {db} FROM PUBLIC").format(db=sql.Identifier(database)),
         sql.SQL("GRANT CONNECT ON DATABASE {db} TO {user}").format(db=sql.Identifier(database), user=user),
-        # Its own schema, owned by the app role: it can create and use its tables there and
-        # nowhere else (PostgreSQL 15+ already denies CREATE on "public" to PUBLIC).
-        sql.SQL("CREATE SCHEMA IF NOT EXISTS {schema} AUTHORIZATION {user}").format(
-            schema=sql.Identifier(APP_SCHEMA), user=user),
+        # Its own schema: owned by the admin, with USAGE + CREATE for the app. The app creates and
+        # owns its tables there and nowhere else (PostgreSQL 15+ already denies CREATE on "public"),
+        # but cannot drop or rename the schema. (AUTHORIZATION <app> would need the RDS admin to be
+        # able to SET ROLE to the app role, which PostgreSQL 16 does not give a non-superuser.)
+        sql.SQL("CREATE SCHEMA IF NOT EXISTS {schema}").format(schema=sql.Identifier(APP_SCHEMA)),
+        sql.SQL("GRANT USAGE, CREATE ON SCHEMA {schema} TO {user}").format(schema=sql.Identifier(APP_SCHEMA), user=user),
         sql.SQL("ALTER ROLE {user} SET search_path = {schema}").format(user=user, schema=sql.Identifier(APP_SCHEMA)),
     ]
+
+
+def check_role(conn, app_user: str) -> None:
+    """Fail loudly if the app role has any administrative attribute."""
+    row = conn.execute("SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls FROM pg_roles WHERE rolname = %s",
+                       (app_user,)).fetchone()
+    if row is None or any(row):
+        raise SystemExit(f"app role {app_user} is missing or has admin attributes: {row}")
 
 
 def main() -> int:
@@ -86,6 +98,7 @@ def main() -> int:
         for statement in statements(runtime["db_user"], runtime["db_password"], args.database):
             conn.execute(statement)
         conn.commit()
+        check_role(conn, runtime["db_user"])
         version = conn.execute("SHOW server_version").fetchone()[0]
         ssl = conn.execute("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()").fetchone()[0]
     print(f"ok: role {runtime['db_user']} and schema {APP_SCHEMA} ready (PostgreSQL {version}, TLS {ssl})")

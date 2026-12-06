@@ -165,7 +165,30 @@ CloudFront deletion takes several minutes (disable, then delete). Terraform wait
   of Git (`.gitignore`) and keep one protected backup. `sensitive` is masking, not encryption.
 - Never commit `terraform.tfvars`, `*.tfplan`, `.env` or command output that contains keys.
 
-## Status
+## Status (2026-12-07)
 
-See README "Cloud status". At the time of writing: application and Terraform are implemented and
-validated locally. **No AWS resource has been created.** The plan has not been run yet.
+Deployed with Terraform in eu-north-1, image `1.1.0`
+(`sha256:e7f439a71c1b8d8926b2e0b1ecd4ad16969ddbe9d5e989c2f1d4debe8f2f7cc0`).
+URL: https://d2aqpglla7zctu.cloudfront.net
+
+Done and verified:
+- Stage A (ECR) and the image push.
+- Stage B: 58 of 59 resources on the first apply. The dashboard was rejected (a `flatten()` bug
+  in one widget), fixed, and applied alone.
+- `db_init.py` over the SSM tunnel (TLS verify-full, PostgreSQL 16.13), run twice.
+- Containers restarted. Both targets healthy (eu-north-1a, eu-north-1b).
+- CloudFront `/health` returns 200. HTTP redirects with 301 to HTTPS. Direct ALB access times out.
+- One synthetic scan: phishing, score 46, in history. Its `scan_started`, `cache_miss` (stored)
+  and `scan_completed` events are in CloudWatch Logs.
+- `terraform plan` reports no changes. All 10 alarms are OK. There are 4 CWAgent series. The
+  ElastiCache dimension is `clusterId`.
+
+Still open: confirming the SNS email, and the rest of the step 6 checks (failover, cache hit and
+fallback, owner flow, performance), live Gmail, and destroy.
+
+Operator notes from this run:
+- Windows Docker's credential store rejects the ECR token ("The stub received bad data"). Push
+  with a temporary `DOCKER_CONFIG` that holds an `auths` entry, and delete it afterwards.
+- In PowerShell, quote `"-target=..."` arguments. Prepend
+  `$env:ProgramFiles\Amazon\SessionManagerPluginin` to `$env:Path` in the same process as
+  `aws ssm start-session`.

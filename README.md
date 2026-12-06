@@ -8,8 +8,8 @@ It is static analysis: links are never opened, attachments are never extracted o
 nothing is looked up on the network. A finding is a signal, not proof.
 
 > Status: assignment part 1 (detector + UI + Gmail add-on) is done and tested locally.
-> Part 2: the app is cloud-ready (PostgreSQL, Valkey cache, JSON logs) and the Terraform in
-> [`infra/`](infra) validates, but **nothing has been deployed to AWS yet**. See "Cloud status".
+> Part 2: deployed to AWS with Terraform on 2026-12-07 (eu-north-1), and the smoke tests pass.
+> The failover, cache and performance demos are still to do. See "Cloud status".
 
 ## Quick start
 
@@ -172,8 +172,11 @@ Serverless (private, TLS + RBAC). Secrets Manager, SSM Session Manager (no SSH),
 Verified locally: Python tests (including PostgreSQL 16 and Valkey 8 in containers), Gmail add-on
 tests, Docker image smoke tests (SQLite mode, and cloud mode against local PostgreSQL/Valkey),
 `terraform fmt` and `terraform validate`.
-Not verified yet (needs AWS and approval): `terraform plan/apply`, everything in DEPLOYMENT.md
-step 6, live Gmail, performance measurements, `terraform destroy`.
+Verified on AWS (2026-12-07): both targets healthy in two AZs, CloudFront HTTPS and the
+HTTP->HTTPS redirect, direct ALB access blocked, a synthetic scan persisted in RDS history with
+its JSON events in CloudWatch Logs, all 10 alarms OK, and no Terraform drift. Details are in
+DEPLOYMENT.md "Status". Not verified yet: failover, cache hit/fallback on AWS, owner flow, live
+Gmail, performance measurements, and `terraform destroy`.
 
 ```bash
 # real-backend tests (local containers): see the header of tests/test_cloud.py
