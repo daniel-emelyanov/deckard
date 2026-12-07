@@ -4,7 +4,10 @@ Static, deterministic checks. A finding is a signal, not proof.
 Format: ID (weight) name: condition. [note]
 
 ## Sender (25)
-- SND-001 (4) Brand Impersonation: known brand identified and domain not approved for it
+For a forward, every sender rule also checks the original sender (attached message, or the header
+block quoted in the body). The original can only add findings.
+- SND-001 (4) Brand Impersonation: known brand identified and domain not approved for it [a brand
+  name with no usable address counts]
 - SND-002 (2) Display Name Mismatch: displayed identity does not fit the address, per brand data [overlaps 001]
 - SND-003 (3) Embedded Email Address: display name holds an address different from the real one
 - SND-004 (3) Character Substitution: substitutions create similarity to a brand (M1CR0S0FT)
@@ -16,13 +19,17 @@ Format: ID (weight) name: condition. [note]
 - SND-010 (1) Invisible Characters: suspicious zero-width/control characters
 
 ## URL (23)
-- URL-001 (9) Malicious URL: match in local malicious list [critical override]
+A link behind a known redirect wrapper (Gmail /url?q=, Outlook Safe Links, Proofpoint) is checked
+as the wrapper and as its destination.
+- URL-001 (6) Malicious URL: match in local malicious list [critical override; weight is reference only]
 - URL-002 (4) Link Text Mismatch: displayed address differs from destination ["click here" is not an address]
 - URL-003 (5) Lookalike Domain: domain similar to a brand domain
 - URL-004 (1) Excessive Domains: unusually many unique registered domains
-- URL-005 (2) Bare IP Address: host is an IP
+- URL-005 (2) Bare IP Address: host is an IP [any form browsers accept: dotted, integer, hex, octal]
 - URL-006 (1) Punycode: a host label starts with xn--
 - URL-007 (1) URL Shortener: registered domain in shortener list
+- URL-008 (3) Webmail Contact Link: a sender display name or subject names a brand and a mailto: link
+  goes to a free webmail domain the brand is not approved for [the message's own parties are excluded]
 
 ## Authentication (20)
 Interpret existing results only, no own verification. Use only results from a trusted source.
@@ -65,7 +72,8 @@ to resolve multiple or conflicting results. If provenance cannot be established:
 - CNT-007 (0) Authority
 - CNT-008 (0) Excessive Capitalization
 - CNT-009 (0) Excessive Punctuation
-- CNT-010 (1) Obfuscated Keywords: normalization reveals a hidden keyword
+- CNT-010 (1) Obfuscated Keywords: normalization reveals a hidden keyword [includes capital I / small l
+  swaps: "Iog in", "User lD"]
 - CNT-011 (1) Sensitive Information Request
 
 ## Values not yet decided
@@ -76,16 +84,16 @@ Use a public suffix list for registered domains, never "last two labels".
 
 ## Scoring
 - Score = sum of weights of unique MATCHED rule IDs. No normalization, caps or bonuses.
-- 0-9 LOW / LIKELY_LEGITIMATE; 10-24 MEDIUM / SUSPICIOUS; 25-44 HIGH / PHISHING;
-  45-100 CRITICAL / PHISHING.
+- 0-7 LOW / LIKELY_LEGITIMATE; 8-11 MEDIUM / SUSPICIOUS; 12-29 HIGH / PHISHING;
+  30-100 CRITICAL / PHISHING. (Was 10/25/45 until 2026-12-07; see DECISIONS.md S2.)
 - URL-001 MATCHED: CRITICAL, PHISHING, CRITICAL_OVERRIDE; the score is kept.
 - triggering_rule_ids: sorted override IDs, otherwise matched IDs with weight > 0.
 - Data sufficiency never changes the decision: INSUFFICIENT = no rule MATCHED/NOT_MATCHED;
   LIMITED = some completed and some ERROR/UNDETERMINED; else SUFFICIENT.
   The UI must show a clear warning when not SUFFICIENT.
-- Policy validation at start: 48 unique IDs, non-negative integer weights, analyzer sums
+- Policy validation at start: 49 unique IDs, non-negative integer weights, analyzer sums
   25/23/20/17/9/6 = 100, ascending thresholds from 0, override IDs exist.
-- Tests: boundaries 9/10, 24/25, 44/45; duplicates counted once; URL-001 alone = 9, CRITICAL;
+- Tests: boundaries 7/8, 11/12, 29/30; duplicates counted once; URL-001 alone = 6, CRITICAL;
   empty input = 0, LOW, INSUFFICIENT.
 
 Weights and thresholds are an initial heuristic calibration, not probabilities.

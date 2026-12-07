@@ -33,8 +33,18 @@ from deckard.scoring import DEFAULT_POLICY, assess_risk, validate_policy
 
 log = logging.getLogger("deckard")
 
-ENGINE_VERSION = "1.0.0"
-RULESET_VERSION = "1.0"
+ENGINE_VERSION = "1.1.0"
+RULESET_VERSION = "2.0"
+
+# Added to the explanation of a forwarded message: the original sender's details were checked
+# too, but authentication and header results describe the last hop (the forward), not the original.
+FORWARD_NOTE = {
+    "attachment": (" This is a forward with the original message attached: sender rules also checked the"
+                   " original sender, but authentication and header results describe the forward."),
+    "inline": (" This is a forward: sender rules also checked the original sender quoted in the body,"
+               " but authentication and header results describe the forward, not the original message."
+               " Scan the original message (Show original) for a full check."),
+}
 
 ANALYZERS = [sender, authentication, header, content, url, attachment]
 
@@ -94,7 +104,10 @@ def analyze(email: ParsedEmail) -> DetectionReport:
         scoring_version=DEFAULT_POLICY.version,
         execution_time_ms=round((time.perf_counter() - start) * 1000, 3),
     )
-    return DetectionReport(metadata, email_summary(email), summary, assess_risk(evaluations), results)
+    risk = assess_risk(evaluations)
+    if email.forwarded is not None:
+        risk.explanation += FORWARD_NOTE[email.forwarded.source]
+    return DetectionReport(metadata, email_summary(email), summary, risk, results)
 
 
 def scan_bytes(data: bytes) -> DetectionReport:

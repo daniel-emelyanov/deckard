@@ -142,6 +142,19 @@ class ParsedAttachment:
 
 
 @dataclass
+class ParsedForward:
+    """The original message inside a forward.
+
+    source: "attachment" (a message/rfc822 part) or "inline" (a quoted header block in the body).
+    Inline data is plain text that anyone can type, so it may only add findings, never remove them.
+    """
+
+    source: str
+    sender: ParsedSender | None
+    subject: str | None
+
+
+@dataclass
 class ParsedEmail:
     sender: ParsedSender | None
     authentication: ParsedAuthentication | None
@@ -151,6 +164,10 @@ class ParsedEmail:
     attachments: list[ParsedAttachment] | None
     # section name -> why it is None (plain text input, or an extraction error)
     unavailable: dict[str, str] = field(default_factory=dict)
+    # Addresses of mailto: links in the body. None = content unavailable.
+    mailto_addresses: list[str] | None = None
+    # The forwarded original, when this message is a forward. None = not a forward.
+    forwarded: ParsedForward | None = None
 
 
 # ---------------------------------------------------------------- results

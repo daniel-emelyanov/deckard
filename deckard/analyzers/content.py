@@ -13,6 +13,7 @@ ANALYZER = AnalyzerName.CONTENT
 SPACED_WORD = re.compile(r"\b(?:[a-z0-9@$]\s){3,}[a-z0-9@$]\b", re.IGNORECASE)  # "p a s s w o r d"
 SEPARATED_LETTERS = re.compile(r"\w[._*-]\w[._*-]\w")  # "p.a.s.s" or "v-e-r-i-f-y"
 LEET_CHARS = set("013457@$|!")
+I_L_SWAP = str.maketrans("Il", "lI")
 
 
 def _text(email: ParsedEmail):
@@ -93,7 +94,24 @@ def obfuscated_keywords(email: ParsedEmail) -> RuleResult:
             norm = re.sub(r"[^a-z]", "", plain.translate(leet))
             if norm in keywords and norm != plain:
                 return matched(ev("text", raw, f"reads as '{norm}'"))
+    confusable = confusable_keyword(text)
+    if confusable:
+        return matched(ev("text", confusable[0], f"capital I and small l swapped, reads as '{confusable[1]}'"))
     return not_matched()
+
+
+def confusable_keyword(text: str) -> tuple[str, str] | None:
+    """A word that becomes a keyword when a capital I and a small l are swapped ("Iog" -> log,
+    "lD" -> ID). Only words with a capital letter are tried, and only a swap that turns the word
+    into a listed keyword counts, so "Idea", "Iowa" or a plain "ld" are not touched."""
+    keywords = set(load("content_patterns")["CNT-010_confusable_keywords"])
+    for word in re.findall(r"[A-Za-z]+", text):
+        if word.islower() or ("I" not in word and "l" not in word):
+            continue  # an all-lowercase word like "ld" is ordinary text, not a disguise
+        for swapped in (word.replace("I", "l"), word.replace("l", "I"), word.translate(I_L_SWAP)):
+            if swapped != word and swapped.lower() != word.lower() and swapped.lower() in keywords:
+                return word, swapped.lower()
+    return None
 
 
 RULES = [

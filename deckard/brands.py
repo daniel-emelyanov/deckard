@@ -45,16 +45,45 @@ def registered_domain(hostname: str | None) -> str | None:
 
 
 def is_ip_host(host: str) -> bool:
-    """True for dotted IPv4, IPv6, and integer/hex forms like 3232235777 or 0xC0A80001."""
+    """True for dotted IPv4, IPv6, and the other forms browsers accept for IPv4:
+    integer (3232235777), hex (0xC0A80001), octal (030052000401, 010036057340) and
+    mixed or shortened dotted forms (0300.0250.1.1, 0x7f.1)."""
     host = host.strip("[]")
     try:
         ipaddress.ip_address(host)
         return True
     except ValueError:
         pass
-    if re.fullmatch(r"\d{8,10}|0x[0-9a-fA-F]{8}", host):
-        return True
-    return False
+    return _inet_aton(host) is not None
+
+
+IPV4_PART = re.compile(r"0[xX][0-9a-fA-F]*|0[0-7]*|[1-9][0-9]*")
+
+
+def _inet_aton(host: str) -> int | None:
+    """IPv4 address written the way inet_aton() and browsers read it, or None.
+
+    1 to 4 dot-separated parts, each decimal, octal (leading 0) or hex (0x). The last part fills
+    the remaining bytes. A host that is only a number is never a real hostname, so it counts.
+    """
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4 or not all(IPV4_PART.fullmatch(p) for p in parts):
+        return None
+    values = []
+    for p in parts:
+        if p[:2].lower() == "0x":
+            values.append(int(p[2:] or "0", 16))
+        elif len(p) > 1 and p.startswith("0"):
+            values.append(int(p, 8))
+        else:
+            values.append(int(p))
+    *head, last = values
+    if any(v > 255 for v in head) or last >= 256 ** (4 - len(head)):
+        return None
+    number = last
+    for i, v in enumerate(head):
+        number += v << (8 * (3 - i))
+    return number
 
 
 def decode_idna(domain: str) -> str:
@@ -71,7 +100,8 @@ def decode_idna(domain: str) -> str:
 
 
 def tokens(text: str) -> list[str]:
-    return [t for t in re.split(r"[^a-z0-9]+", text.lower()) if t]
+    """Lowercase runs of Latin letters, digits and Hebrew letters."""
+    return [t for t in re.split(r"[^a-z0-9\u05d0-\u05ea]+", text.lower()) if t]
 
 
 def find_brand(text: str | None) -> str | None:

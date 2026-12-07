@@ -34,7 +34,7 @@ def test_api_scan_returns_report_and_saves_history(client, sample):
     assert r.status_code == 200
     body = r.json()
     assert body["report"]["risk_assessment"]["verdict"] == "phishing"
-    assert len([e for a in body["report"]["analyzer_results"] for e in a["rule_evaluations"]]) == 48
+    assert len([e for a in body["report"]["analyzer_results"] for e in a["rule_evaluations"]]) == 49
     scans = client.get("/api/history").json()["scans"]
     assert len(scans) == 1 and scans[0]["sender"] == "service@paypa1.com"
 
@@ -95,10 +95,10 @@ def test_pages_have_no_inline_script_or_style(client, sample):
         assert "<script>" not in html and "style=" not in html and "<style" not in html
 
 
-def test_report_shows_real_score_and_all_48_rules(client, sample):
+def test_report_shows_real_score_and_all_49_rules(client, sample):
     html = upload(client, sample("phishing.eml"), url="/scan").text
     assert 'stroke-dasharray="46 100"' in html  # gauge uses the real score (46 for this sample)
-    assert html.count('class="st st-') == 48
+    assert html.count('class="st st-') == 49
     assert "tone-critical" in html
 
 

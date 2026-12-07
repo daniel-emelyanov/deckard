@@ -1,9 +1,14 @@
-"""URL rules. URLs are inspected as text only: never resolved, opened or followed."""
+"""URL rules. URLs are inspected as text only: never resolved, opened or followed.
+
+A link behind a known redirect wrapper (Gmail, Outlook Safe Links, Proofpoint) is listed twice by
+the parser, as the wrapper and as its destination, so every rule here sees the real destination.
+URL-008 reads mailto: links, which are contacts rather than web addresses.
+"""
 
 import re
 
 from deckard.analyzers import ev
-from deckard.brands import decode_idna, is_ip_host, registered_domain, skeleton_brand, typosquat_of
+from deckard.brands import approved_for, decode_idna, find_brand, is_ip_host, registered_domain, skeleton_brand, typosquat_of
 from deckard.data_files import config, load
 from deckard.models import AnalyzerName, ParsedEmail, Rule, RuleResult, Severity, matched, not_applicable, not_matched, undetermined
 
@@ -114,6 +119,45 @@ def url_shortener(email: ParsedEmail) -> RuleResult:
     return matched(*hits) if hits else not_matched()
 
 
+def claimed_brand(email: ParsedEmail) -> tuple[str, str, str] | None:
+    """(brand, field, text) for the first brand named by a sender display name or a subject,
+    the forwarded original included."""
+    places = []
+    if email.sender:
+        places.append(("sender.display_name", email.sender.display_name))
+    if email.content:
+        places.append(("subject", email.content.subject))
+    if email.forwarded:
+        if email.forwarded.sender:
+            places.append(("forwarded.display_name", email.forwarded.sender.display_name))
+        places.append(("forwarded.subject", email.forwarded.subject))
+    for field, text in places:
+        brand = find_brand(text)
+        if brand:
+            return brand, field, text
+    return None
+
+
+def webmail_contact(email: ParsedEmail) -> RuleResult:
+    """A message in a brand's name whose mailto: link goes to a personal webmail box."""
+    addresses = email.mailto_addresses
+    if addresses is None:
+        return undetermined(email.unavailable.get("mailto", "mailto links unavailable"))
+    if not addresses:
+        return not_applicable("no mailto links")
+    claim = claimed_brand(email)
+    if not claim:
+        return not_matched()  # a personal contact address alone is normal
+    brand, field, text = claim
+    webmail = set(load("webmail")["domains"])
+    hits = []
+    for address in addresses:
+        reg = registered_domain(address.rsplit("@", 1)[-1])
+        if reg in webmail and not approved_for(brand, reg):
+            hits.append(ev("mailto", address, f"{field} names '{brand}' ({text}), but the contact is a personal {reg} mailbox"))
+    return matched(*hits) if hits else not_matched()
+
+
 RULES = [
     Rule("URL-001", "Malicious URL", Severity.CRITICAL, "URL or domain is in the local malicious list.", malicious_url),
     Rule("URL-002", "Link Text Mismatch", Severity.HIGH, "Link text shows one address but points to another.", link_text_mismatch),
@@ -122,4 +166,5 @@ RULES = [
     Rule("URL-005", "Bare IP Address", Severity.MEDIUM, "Link host is an IP address instead of a name.", bare_ip),
     Rule("URL-006", "Punycode", Severity.LOW, "Link host uses punycode (xn--), which can hide lookalike characters.", punycode),
     Rule("URL-007", "URL Shortener", Severity.LOW, "Link uses a URL shortener that hides the destination.", url_shortener),
+    Rule("URL-008", "Webmail Contact Link", Severity.HIGH, "A message in a brand's name asks you to write to a personal webmail address.", webmail_contact),
 ]
