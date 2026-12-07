@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="deckard.svg" alt="Deckard" width="100%" />
+</p>
+
 # Deckard: rule-based phishing email detector
 
 Deckard scans an email file (`.eml` with headers, or `.txt` with only the body), runs 48
