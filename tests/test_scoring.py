@@ -26,13 +26,13 @@ def evaluations_with_score(target: int) -> list[RuleEvaluation]:
 
 @pytest.mark.parametrize("score,level,verdict", [
     (0, RiskLevel.LOW, Verdict.LIKELY_LEGITIMATE),
-    (7, RiskLevel.LOW, Verdict.LIKELY_LEGITIMATE),
-    (8, RiskLevel.MEDIUM, Verdict.SUSPICIOUS),
-    (11, RiskLevel.MEDIUM, Verdict.SUSPICIOUS),
-    (12, RiskLevel.HIGH, Verdict.PHISHING),
-    (29, RiskLevel.HIGH, Verdict.PHISHING),
-    (30, RiskLevel.CRITICAL, Verdict.PHISHING),
-    (94, RiskLevel.CRITICAL, Verdict.PHISHING),
+    (9, RiskLevel.LOW, Verdict.LIKELY_LEGITIMATE),
+    (10, RiskLevel.MEDIUM, Verdict.SUSPICIOUS),
+    (24, RiskLevel.MEDIUM, Verdict.SUSPICIOUS),
+    (25, RiskLevel.HIGH, Verdict.PHISHING),
+    (44, RiskLevel.HIGH, Verdict.PHISHING),
+    (45, RiskLevel.CRITICAL, Verdict.PHISHING),
+    (91, RiskLevel.CRITICAL, Verdict.PHISHING),
 ])
 def test_threshold_boundaries(score, level, verdict):
     risk = assess_risk(evaluations_with_score(score))
@@ -49,7 +49,7 @@ def test_duplicate_rule_ids_counted_once():
 
 def test_url001_alone_is_critical_override_and_keeps_score():
     risk = assess_risk([ev("URL-001")])
-    assert risk.score == 6
+    assert risk.score == 9
     assert risk.risk_level == RiskLevel.CRITICAL
     assert risk.verdict == Verdict.PHISHING
     assert risk.decision_method == DecisionMethod.CRITICAL_OVERRIDE

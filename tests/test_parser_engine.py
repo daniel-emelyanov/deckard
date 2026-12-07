@@ -73,17 +73,17 @@ def test_attachment_metadata_only():
 
 def test_binary_garbage_does_not_crash():
     report = scan_bytes(bytes(range(256)) * 50)
-    assert report.analysis_summary.total_rules == len(ALL_RULE_IDS) == 49
+    assert report.analysis_summary.total_rules == 48
 
 
 # ---------------------------------------------------------------- engine
 
 
-def test_all_rules_always_reported(sample):
+def test_all_48_rules_always_reported(sample):
     for name in ["benign.eml", "phishing.eml", "suspicious.eml", "plain.txt", "malformed.eml", "empty.txt"]:
         report = scan_bytes(sample(name))
         ids = [e.rule_id for r in report.analyzer_results for e in r.rule_evaluations]
-        assert sorted(ids) == sorted(ALL_RULE_IDS) and len(ids) == 49
+        assert sorted(ids) == sorted(ALL_RULE_IDS) and len(ids) == 48
 
 
 def test_rule_exception_becomes_error_and_others_still_run(monkeypatch):
@@ -130,10 +130,8 @@ def test_scenario_benign(sample):
 
 
 def test_scenario_suspicious(sample):
-    # Microsoft impersonation + Reply-To elsewhere + credential request + archive: with the
-    # thresholds calibrated on real phishing (score 13 >= 12) this sample is now PHISHING / HIGH.
     risk = scan_bytes(sample("suspicious.eml")).risk_assessment
-    assert risk.verdict == Verdict.PHISHING and risk.risk_level == RiskLevel.HIGH
+    assert risk.verdict == Verdict.SUSPICIOUS and risk.risk_level == RiskLevel.MEDIUM
 
 
 def test_scenario_phishing(sample):

@@ -21,7 +21,7 @@ from deckard.models import (
     ParsedContent,
     ParsedEmail,
 )
-from deckard.parser import contact_addresses, inline_forward, parse_email, sender_from_values
+from deckard.parser import parse_email, sender_from_values
 
 RAW_MIME = "raw_mime"
 GMAIL_FIELDS = "gmail_fields"
@@ -49,8 +49,6 @@ def parse_fields(fields: dict) -> ParsedEmail:
     subject = fields.get("subject")
     email.content = ParsedContent(subject=subject, body_text=plain, body_html_text=html_text)
     email.urls = collect_urls([plain or "", subject or ""], anchors, html_text)
-    email.mailto_addresses = contact_addresses(email.content, anchors, [from_value])
-    email.forwarded = inline_forward(email.content)
     return email
 
 

@@ -121,6 +121,6 @@ test("existing anonymous .eml / .txt uploads still work", { skip: !PYTHON }, asy
     form.append("file", new Blob([readSample(name)], { type }), name);
     const r = await fetch(`${LOCAL}/api/scan`, { method: "POST", body: form });
     assert.equal(r.status, 200);
-    assert.equal((await r.json()).report.analysis_summary.total_rules, 49);
+    assert.equal((await r.json()).report.analysis_summary.total_rules, 48);
   }
 });

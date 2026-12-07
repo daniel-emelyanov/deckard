@@ -20,7 +20,7 @@ Rule IDs, names and weights are exactly as in RULES.md.
 | Value | Choice |
 |---|---|
 | Typosquat edit distance (SND-007, URL-003) | Optimal string alignment distance on the registered domain label (without public suffix). Labels < 5 chars are skipped (short names collide by chance). Max distance 1, or 2 for labels of 8+ chars. Same label with another suffix (paypal.co) = distance 0 and counts. |
-| Brand detection | Keyword as a whole token, or as a substring only for keywords of 6+ chars ("chase" must not match "purchase"). Tokens are Latin letters, digits and Hebrew letters. 40 brands in `brands.json` (see S5). |
+| Brand detection | Keyword as a whole token, or as a substring only for keywords of 6+ chars ("chase" must not match "purchase"). 12 illustrative brands in `brands.json`. |
 | URL-004 | 5 or more unique registered domains. |
 | CNT-008 | At least 30 letters and >= 30% uppercase. |
 | CNT-009 | 5+ "!" in total, or a run of 3+ of "!"/"?". |
@@ -56,7 +56,7 @@ Severity is informational only and never changes the score.
 | Severity | Rules |
 |---|---|
 | CRITICAL | URL-001, ATT-002 |
-| HIGH | SND-001, SND-003, SND-004, SND-007, SND-008, SND-009, URL-002, URL-003, URL-008, AUTH-003, ATT-001, ATT-006, CNT-003, CNT-011 |
+| HIGH | SND-001, SND-003, SND-004, SND-007, SND-008, SND-009, URL-002, URL-003, AUTH-003, ATT-001, ATT-006, CNT-003, CNT-011 |
 | MEDIUM | SND-002, SND-010, URL-005, AUTH-001, AUTH-002, ATT-003, ATT-005, HDR-001, HDR-002, HDR-008, CNT-002, CNT-004, CNT-010 |
 | LOW | everything else |
 
@@ -90,20 +90,6 @@ Severity is informational only and never changes the score.
 | U9 | The "recent scans" table was removed from the scan page; it lives on the History page. | Keeps the entry page minimal. No data or behaviour was removed. |
 | U10 | The header shows the sheep from the original logo by framing the same image file in a 40px box (overflow hidden); the artwork is not edited or recoloured. The scan page shows the full logo. | One asset, no generated variants. |
 
-## Detection update (2026-12-07)
-
-Real phishing samples (forwarded through Gmail) scored 0-2 / LOW. Causes and changes:
-
-| # | Decision | Why |
-|---|---|---|
-| S1 | **Forwards.** `ParsedEmail.forwarded` holds the original's sender and subject: from a `message/rfc822` part ("forward as attachment"), else from the header block after the last forward marker in the body (Gmail, Outlook, Apple Mail; English and Hebrew Gmail). Every sender rule checks the From sender and the original sender and matches if either does; evidence fields of the original start with `forwarded.`. The explanation says that authentication and header results describe the forward. | A forward is scanned as the forwarder's message: a real Gmail account that passes SPF/DKIM/DMARC. The quoted block is text anyone can type, so it may only add findings, never clear them; authentication stays as it is. |
-| S2 | **Thresholds 8 / 12 / 30** (were 10 / 25 / 45). Weights and group budgets are unchanged except S3. | With static rules, phishing sent from a domain the attacker owns passes authentication, so its score comes from sender, URL and content rules only: about 8-15 on the samples. Brand impersonation alone (SND-001 + SND-002 = 6) stays LOW; with one more concrete sign it is SUSPICIOUS; 12+ is PHISHING. Benign samples and checked legitimate cases (forwarded real alerts, real brand mail, Hebrew bank names) stay at 0-3. Trade-off: the bundled `suspicious.eml` (Microsoft impersonation + Reply-To + credential request + zip, score 13) is now PHISHING / HIGH. |
-| S3 | **URL-008 Webmail Contact Link (3)**: a sender display name or subject (the original's too) names a brand, and a mailto: link goes to a free webmail domain (`webmail.json`) that is not approved for that brand. Addresses of the message's own parties (From, To, Cc, Delivered-To, and every forward header block) are excluded. The 3 points come from URL-001 (9 -> 6), whose weight is for reference only because it forces CRITICAL by override. | "Reply to report the user" scams carry no web link at all. A brand never asks customers to write to a personal mailbox. Mail clients turn header addresses into mailto: links, which are not contacts. |
-| S4 | **Redirect wrappers** (Gmail `google.*/url?q=`, Outlook Safe Links `?url=`, Proofpoint v2/v3): the parser lists the wrapper and its destination (up to 3 levels). The display text goes with the destination; a display text that is itself a wrapper is unwrapped too. | Gmail rewrites every link of a forwarded message, so all URL rules saw only google.com. Read from the URL text; nothing is followed. |
-| S5 | **Brands** 12 -> 40: security vendors, payments and crypto, delivery, common services, Israeli post, banks and card issuers (Latin and Hebrew names). Common words are left out or only used joined with another word (`upsdelivery`, `bookingcom`, `bankleumi`, so "Bituach Leumi" is not Bank Leumi); Max and gov.il are not listed (common word; gov.il is a public suffix). The first matching brand wins, so `cal` (Visa Cal) comes before `visa`. | Norton, McAfee and similar brands were not known, so their impersonation scored nothing. |
-| S6 | **Smaller fixes.** URL-005 reads every IPv4 form browsers accept (octal `010036057340`, shortened `0x7f.1`). An unquoted comma in a display name (`"Microsoft account team", _ <a@b>`) no longer cuts off the brand. A brand name with no address (`Facebook <>`) matches SND-001/002. CNT-010 also finds capital-I / small-l swaps that reveal a keyword (`Iog`, `lD`), only in words with a capital letter. New phrases for unusual sign-in, expired subscriptions, failed payments, "verify it's really you". | Each one hid a real sample. |
-| S7 | Ruleset 2.0, scoring 2.0, engine 1.1.0. | Old cache entries (C6) do not match the new versions and are not served. |
-
 ## Gmail add-on (bonus)
 
 Requested directly by the user on 2026-12-06, ahead of stage 5 (PLAN.md lists it as a stage 8 bonus).
@@ -116,7 +102,7 @@ Requested directly by the user on 2026-12-06, ahead of stage 5 (PLAN.md lists it
 | G4 | Anonymous uploads keep working exactly as before (`owner` NULL, anonymous history). Scans by the signed-in owner (web or Gmail) go to the owner's history. Every history and sender-history query is filtered by owner. | Preserves existing behaviour. Gmail scans never appear in a shared history. |
 | G5 | The full report JSON is stored (`reports` table) **only for owned scans**. `/report/<id>` requires the owner's session and returns 404 for unknown and foreign ids alike. An anonymous scan has no stored report, so its id opens nothing. | A scan id is a locator, not authorization. No public report route. The stored report contains rule results and short evidence strings, never the body. |
 | G6 | Existing history files are migrated with `ALTER TABLE ADD COLUMN` (owner, source, input_mode). Old rows count as anonymous. | Keeps existing entries. |
-| G7 | Findings order (card and web report): critical-override rule first, then weight (score contribution) descending, stable by ruleset order (`engine.matched_in_order`). The card shows the first three. | Same as the existing U7 order, with the override rule pinned first. URL-001 is pinned first by the override, whatever its weight (6 since S3). |
+| G7 | Findings order (card and web report): critical-override rule first, then weight (score contribution) descending, stable by ruleset order (`engine.matched_in_order`). The card shows the first three. | Same as the existing U7 order, with the override rule pinned first. With the current weights URL-001 (9) is already the largest, so the web report order does not change. |
 | G8 | Limits and hygiene: 1 MiB for both modes (client check before sending, server `Content-Length` check, then a streaming byte count). `followRedirects: false`. The response is validated against fixed enums and a UUID scan id. The report URL is built from the validated id. All card text is escaped. Both sides log metadata only. All non-static responses are `Cache-Control: no-store`. | Hostile input. Credentials and email content must not leak via redirects, caches or logs. |
 | G9 | Icon: `static/deckard_icon.png`, a 128 px crop of the existing sheep from `deckard_logo.webp` (cropped and scaled only, not redrawn). Card colours: brand `#EF2028`, risk tones and verdict labels from `style.css`/`result.html`. | Gmail needs a hosted PNG/JPG. Same visual identity as the web UI. |
 | G10 | Add-on tests use Node's built-in `node:test` + `node:vm` with stub Apps Script services. No npm dependency. The end-to-end test starts the real server and maps `https://deckard.test` to local http. | No new dependency. Only TLS and Gmail itself are not exercised. |

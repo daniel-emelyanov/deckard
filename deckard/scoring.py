@@ -16,7 +16,7 @@ from deckard.models import (
     Verdict,
 )
 
-SCORING_VERSION = "2.0"
+SCORING_VERSION = "1.0"
 
 # Weights from docs/RULES.md. Each analyzer group must sum to its budget below.
 WEIGHTS = {
@@ -24,10 +24,7 @@ WEIGHTS = {
     "SND-001": 4, "SND-002": 2, "SND-003": 3, "SND-004": 3, "SND-005": 1,
     "SND-006": 1, "SND-007": 4, "SND-008": 3, "SND-009": 3, "SND-010": 1,
     # URL (23)
-    # URL-001 forces CRITICAL by override, so its weight is for reference only; 3 of its former
-    # 9 points went to URL-008 to keep the group budget at 23.
-    "URL-001": 6, "URL-002": 4, "URL-003": 5, "URL-004": 1, "URL-005": 2, "URL-006": 1, "URL-007": 1,
-    "URL-008": 3,
+    "URL-001": 9, "URL-002": 4, "URL-003": 5, "URL-004": 1, "URL-005": 2, "URL-006": 1, "URL-007": 1,
     # Authentication (20)
     "AUTH-001": 4, "AUTH-002": 4, "AUTH-003": 8, "AUTH-004": 1, "AUTH-005": 1, "AUTH-006": 2,
     # Attachment (17)
@@ -40,19 +37,14 @@ WEIGHTS = {
     "CNT-007": 0, "CNT-008": 0, "CNT-009": 0, "CNT-010": 1, "CNT-011": 1,
 }
 
-RULE_COUNT = 49
-
 GROUP_BUDGETS = {"SND": 25, "URL": 23, "AUTH": 20, "ATT": 17, "HDR": 9, "CNT": 6}
 
 # (lowest score of the band, level, verdict), ascending, first band starts at 0.
-# Calibrated on real phishing (docs/DECISIONS.md S2): brand impersonation alone (SND-001 + SND-002
-# = 6) stays LOW, plus one more concrete sign reaches SUSPICIOUS, and a phishing message from a
-# domain the attacker owns (authentication passes) can still reach PHISHING.
 THRESHOLDS = [
     (0, RiskLevel.LOW, Verdict.LIKELY_LEGITIMATE),
-    (8, RiskLevel.MEDIUM, Verdict.SUSPICIOUS),
-    (12, RiskLevel.HIGH, Verdict.PHISHING),
-    (30, RiskLevel.CRITICAL, Verdict.PHISHING),
+    (10, RiskLevel.MEDIUM, Verdict.SUSPICIOUS),
+    (25, RiskLevel.HIGH, Verdict.PHISHING),
+    (45, RiskLevel.CRITICAL, Verdict.PHISHING),
 ]
 
 OVERRIDE_IDS = ["URL-001"]  # a match forces CRITICAL / PHISHING
@@ -72,8 +64,8 @@ DEFAULT_POLICY = ScoringPolicy(WEIGHTS, THRESHOLDS, OVERRIDE_IDS)
 def validate_policy(policy: ScoringPolicy, rule_ids: list[str] | None = None) -> None:
     """Raise ValueError if the policy is inconsistent. Run once at startup."""
     errors = []
-    if len(policy.weights) != RULE_COUNT:
-        errors.append(f"expected {RULE_COUNT} rule ids, found {len(policy.weights)}")
+    if len(policy.weights) != 48:
+        errors.append(f"expected 48 rule ids, found {len(policy.weights)}")
     for rule_id, weight in policy.weights.items():
         if not isinstance(weight, int) or isinstance(weight, bool) or weight < 0:
             errors.append(f"{rule_id}: weight must be a non-negative integer")

@@ -74,7 +74,7 @@ separate owner and add-on keys. [Gmail add-on setup](gmail-addon/README.md)
 
 ## How detection works
 
-The parser extracts the available message fields. Six analyzers evaluate 49 rules, and the scoring
+The parser extracts the available message fields. Six analyzers evaluate 48 rules, and the scoring
 policy turns the matched rules into a risk assessment. Both the CLI and web app use the same engine.
 
 | Analyzer | Rules | What it checks |
@@ -83,7 +83,7 @@ policy turns the matched rules into a risk assessment. Both the CLI and web app 
 | Authentication | 6 | SPF, DKIM, and DMARC results recorded in a recognized authentication header |
 | Header | 8 | Header structure, duplicates, and timestamp or Received-chain anomalies |
 | Content | 11 | Urgency, threats, credential requests, and other suspicious wording |
-| URL | 8 | Link-text mismatches, lookalike domains, IP literals, shorteners, a local URL list, and brand messages that point to a personal webmail address |
+| URL | 7 | Link-text mismatches, lookalike domains, IP literals, shorteners, and a local URL list |
 | Attachment | 6 | Filename and MIME metadata, including double extensions and macro-capable types |
 
 Each matched rule contributes its configured weight once. A match on the local known-malicious URL
@@ -93,10 +93,10 @@ sufficiency.
 
 | Score | Risk level | Verdict |
 | --- | --- | --- |
-| 0–7 | Low | Likely legitimate |
-| 8–11 | Medium | Suspicious |
-| 12–29 | High | Phishing |
-| 30–100 | Critical | Phishing |
+| 0–9 | Low | Likely legitimate |
+| 10–24 | Medium | Suspicious |
+| 25–44 | High | Phishing |
+| 45–100 | Critical | Phishing |
 
 [Full rule list and weights](docs/RULES.md) · [Design decisions](docs/DECISIONS.md)
 

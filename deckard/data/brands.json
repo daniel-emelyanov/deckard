@@ -1,50 +1,17 @@
 {
-  "_comment": "Brand -> keywords that identify it and domains approved to send/host for it. Keywords are matched against tokens (letters and digits, Latin and Hebrew): a keyword shorter than 6 characters must be a whole token, a longer one may be part of the joined tokens. Write multi-word names joined ('israelpost' matches 'Israel Post'). A brand listed earlier wins, so 'cal' (Visa Cal) comes before 'visa'. Common words (ups, steam, booking, max, avg, leumi) are left out or only used joined with another word, to avoid false matches.",
+  "_comment": "Brand -> keywords that identify it and domains approved to send/host for it. Small illustrative list.",
   "brands": {
-    "paypal": {"keywords": ["paypal"], "domains": ["paypal.com", "paypal.me"]},
+    "paypal":    {"keywords": ["paypal"], "domains": ["paypal.com", "paypal.me"]},
     "microsoft": {"keywords": ["microsoft", "office365", "outlook", "onedrive"], "domains": ["microsoft.com", "office.com", "outlook.com", "live.com", "microsoftonline.com", "sharepoint.com", "onedrive.com"]},
-    "google": {"keywords": ["google", "gmail"], "domains": ["google.com", "gmail.com", "googlemail.com", "youtube.com"]},
-    "apple": {"keywords": ["apple", "icloud", "itunes"], "domains": ["apple.com", "icloud.com"]},
-    "amazon": {"keywords": ["amazon"], "domains": ["amazon.com", "amazon.co.uk", "amazon.de", "amazonaws.com", "amazonses.com"]},
-    "netflix": {"keywords": ["netflix"], "domains": ["netflix.com"]},
-    "facebook": {"keywords": ["facebook", "meta", "instagram", "whatsapp"], "domains": ["facebook.com", "facebookmail.com", "meta.com", "instagram.com", "whatsapp.com"]},
-    "linkedin": {"keywords": ["linkedin"], "domains": ["linkedin.com"]},
-    "dhl": {"keywords": ["dhl"], "domains": ["dhl.com", "dhl.de"]},
-    "docusign": {"keywords": ["docusign"], "domains": ["docusign.com", "docusign.net"]},
-    "dropbox": {"keywords": ["dropbox"], "domains": ["dropbox.com"]},
-    "chase": {"keywords": ["chase"], "domains": ["chase.com"]},
-
-    "norton": {"keywords": ["norton", "lifelock"], "domains": ["norton.com", "nortonlifelock.com", "gendigital.com"]},
-    "mcafee": {"keywords": ["mcafee"], "domains": ["mcafee.com"]},
-    "avast": {"keywords": ["avast"], "domains": ["avast.com", "avg.com"]},
-    "kaspersky": {"keywords": ["kaspersky"], "domains": ["kaspersky.com"]},
-    "geeksquad": {"keywords": ["geeksquad"], "domains": ["bestbuy.com", "geeksquad.com"]},
-
-    "cal": {"keywords": ["calonline", "visacal"], "domains": ["cal-online.co.il"]},
-    "visa": {"keywords": ["visa"], "domains": ["visa.com"]},
-    "mastercard": {"keywords": ["mastercard"], "domains": ["mastercard.com"]},
-    "amex": {"keywords": ["amex", "americanexpress"], "domains": ["americanexpress.com", "aexp.com"]},
-    "coinbase": {"keywords": ["coinbase"], "domains": ["coinbase.com"]},
-    "binance": {"keywords": ["binance"], "domains": ["binance.com"]},
-    "metamask": {"keywords": ["metamask"], "domains": ["metamask.io"]},
-
-    "fedex": {"keywords": ["fedex"], "domains": ["fedex.com"]},
-    "ups": {"keywords": ["upsdelivery", "upsstore", "upsmychoice"], "domains": ["ups.com"]},
-    "usps": {"keywords": ["usps"], "domains": ["usps.com"]},
-
-    "adobe": {"keywords": ["adobe"], "domains": ["adobe.com", "adobesign.com"]},
-    "wetransfer": {"keywords": ["wetransfer"], "domains": ["wetransfer.com"]},
-    "zoom": {"keywords": ["zoom"], "domains": ["zoom.us", "zoom.com"]},
-    "steam": {"keywords": ["steampowered", "steamcommunity", "steamsupport"], "domains": ["steampowered.com", "steamcommunity.com"]},
-    "spotify": {"keywords": ["spotify"], "domains": ["spotify.com"]},
-    "ebay": {"keywords": ["ebay"], "domains": ["ebay.com", "ebay.co.uk", "ebay.de"]},
-    "booking": {"keywords": ["bookingcom"], "domains": ["booking.com"]},
-
-    "israelpost": {"keywords": ["israelpost", "דוארישראל"], "domains": ["israelpost.co.il"]},
-    "leumi": {"keywords": ["bankleumi", "בנקלאומי"], "domains": ["leumi.co.il", "bankleumi.co.il"]},
-    "hapoalim": {"keywords": ["hapoalim", "בנקהפועלים"], "domains": ["bankhapoalim.co.il"]},
-    "discount": {"keywords": ["discountbank", "בנקדיסקונט"], "domains": ["discountbank.co.il"]},
-    "mizrahi": {"keywords": ["mizrahitefahot", "מזרחיטפחות"], "domains": ["mizrahi-tefahot.co.il"]},
-    "isracard": {"keywords": ["isracard", "ישראכרט"], "domains": ["isracard.co.il"]}
+    "google":    {"keywords": ["google", "gmail"], "domains": ["google.com", "gmail.com", "googlemail.com", "youtube.com"]},
+    "apple":     {"keywords": ["apple", "icloud", "itunes"], "domains": ["apple.com", "icloud.com"]},
+    "amazon":    {"keywords": ["amazon"], "domains": ["amazon.com", "amazon.co.uk", "amazon.de", "amazonaws.com", "amazonses.com"]},
+    "netflix":   {"keywords": ["netflix"], "domains": ["netflix.com"]},
+    "facebook":  {"keywords": ["facebook", "meta"], "domains": ["facebook.com", "facebookmail.com", "meta.com"]},
+    "linkedin":  {"keywords": ["linkedin"], "domains": ["linkedin.com"]},
+    "dhl":       {"keywords": ["dhl"], "domains": ["dhl.com"]},
+    "docusign":  {"keywords": ["docusign"], "domains": ["docusign.com", "docusign.net"]},
+    "dropbox":   {"keywords": ["dropbox"], "domains": ["dropbox.com"]},
+    "chase":     {"keywords": ["chase"], "domains": ["chase.com"]}
   }
 }

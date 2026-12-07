@@ -104,7 +104,7 @@ aws ssm send-command --profile deckard --region eu-north-1 --document-name AWS-R
 | Check | How |
 |---|---|
 | Targets healthy | `aws elbv2 describe-target-health --target-group-arn <arn>`: two `healthy`, distinct AZs (`terraform output instance_azs`) |
-| HTTPS / redirect | `curl -s -o /dev/null -w "%{http_code}" https://<cf>/health` is 200 (GET; `/health` is GET-only, so `curl -I` sends HEAD and gets 405). `curl -sI http://<cf>/` is 301 to https |
+| HTTPS / redirect | `curl -sI https://<cf>/health` is 200. `curl -sI http://<cf>/` is 301 to https |
 | ALB bypass blocked | `curl -m 5 http://<alb_dns_name>/health` times out (only the CloudFront prefix list is allowed). The listener would answer 403 without the header |
 | No direct access | EC2 public IPs: port 8000/22 time out. RDS and Valkey have no public address |
 | Scan + history | Upload `tests/samples/phishing.eml` through CloudFront, then open `/history` |
@@ -134,56 +134,13 @@ or the reduced mode ran (`gmail_fields`, "Limited coverage").
 
 ## 8. Updating the image (rolling, one instance at a time)
 
-Push the new tag (section 4; never reuse a tag). A new tag changes `user_data`, so each instance
-is **replaced** (destroy, then create), one at a time; the other one serves traffic meanwhile and
-`deckard-unhealthy-target` may notify. Each step is a saved plan: `plan -out`, review the summary,
-`apply <planfile>` (it applies exactly that plan, or refuses if AWS has changed), then delete the
-plan file (it can hold the origin secret). No `-auto-approve`.
-
-Run from **Git Bash** in the repository root, with the pinned Terraform image. PowerShell 5.1
-mangles the quotes in `-target=aws_instance.app["1"]` ("Too many command line arguments").
+Push the new tag, then for each instance (wait for `healthy` in between):
 
 ```bash
-TAG=1.2.0      # the new, unused tag
-cd infra
-# Credentials from the deckard profile as -e arguments for the container
-ENVS=(); while IFS= read -r l; do l="${l%$'\r'}"; [[ $l =~ ^[A-Z_]+= ]] && ENVS+=(-e "$l"); done \
-  < <(aws configure export-credentials --profile deckard --format env-no-export)
-tf() { MSYS_NO_PATHCONV=1 docker run --rm "${ENVS[@]}" -e AWS_REGION=eu-north-1 \
-  -v "$(pwd -W):/work" -w /work hashicorp/terraform:1.17.3 "$@"; }
-
-# Optional overview: expect only 2 instances + 2 attachments replaced, 6 alarms + dashboard changed
-tf plan -input=false -var image_tag=$TAG -var aws_profile=
-
-# Instance "1": expect "Plan: 2 to add, 0 to change, 2 to destroy"
-tf plan -input=false -var image_tag=$TAG -var aws_profile= \
-  '-target=aws_instance.app["1"]' '-target=aws_lb_target_group_attachment.app["1"]' -out=i1.tfplan
-tf apply -input=false i1.tfplan && rm -f i1.tfplan
-# wait until the new instance "1" is healthy (about 7 min: Docker install + image pull), see below
-
-# Instance "2": same expectation
-tf plan -input=false -var image_tag=$TAG -var aws_profile= \
-  '-target=aws_instance.app["2"]' '-target=aws_lb_target_group_attachment.app["2"]' -out=i2.tfplan
-tf apply -input=false i2.tfplan && rm -f i2.tfplan
-# wait until the new instance "2" is healthy
-
-# Converge alarms and dashboard on the new instance ids: expect "0 to add, 7 to change, 0 to destroy"
-tf plan -input=false -var image_tag=$TAG -var aws_profile= -out=final.tfplan
-tf apply -input=false final.tfplan && rm -f final.tfplan
-tf plan -input=false -var image_tag=$TAG -var aws_profile=      # expect "No changes"
+terraform apply -var image_tag=1.1.1 -target='aws_instance.app["1"]' -target='aws_lb_target_group_attachment.app["1"]'
+terraform apply -var image_tag=1.1.1 -target='aws_instance.app["2"]' -target='aws_lb_target_group_attachment.app["2"]'
+terraform apply -var image_tag=1.1.1      # converge alarms/dashboard on the new instance ids
 ```
-
-Wait for `healthy` between the steps (read-only):
-
-```bash
-aws elbv2 describe-target-health --profile deckard --region eu-north-1 \
-  --target-group-arn <arn> --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State]' --output text
-```
-
-Afterwards: set `image_tag` in `infra/terraform.tfvars` to the new tag, check that no `*.tfplan`
-is left in `infra/`, and run the section 6 checks (GET `/health`, a scan through CloudFront,
-Logs Insights for `ERROR`, alarms OK). Each instance logs `application_startup` with the engine version.
-The credentials in `ENVS` are temporary; run the `ENVS=` line again if they expire mid-update.
 
 ## 9. Destroy and verify cleanup (approval needed)
 
@@ -210,24 +167,11 @@ CloudFront deletion takes several minutes (disable, then delete). Terraform wait
 
 ## Status (2026-12-07)
 
-Deployed with Terraform in eu-north-1, now running image `1.2.0`
-(`sha256:990134cd8a8fb666a37ef7f9e5268f58bb49fcc794aeae41eea314a6dc92b762`; engine 1.1.0, ruleset 2.0).
+Deployed with Terraform in eu-north-1, image `1.1.0`
+(`sha256:e7f439a71c1b8d8926b2e0b1ecd4ad16969ddbe9d5e989c2f1d4debe8f2f7cc0`).
 URL: https://d2aqpglla7zctu.cloudfront.net
-Instances: ec2-1 `i-02bcf262eac457097` (eu-north-1a), ec2-2 `i-0bb4b438ae79aca92` (eu-north-1b).
 
-Rolling update 1.1.0 -> 1.2.0 (detection update, DECISIONS.md S1-S7), verified:
-- Image built and pushed (new tag; the repository is immutable). `1.1.0` is still in ECR.
-- Section 8, each step as a saved plan (`plan -out`, review, `apply <planfile>`, plan file deleted):
-  instance "1" (2 added / 2 destroyed, healthy after ~7 min), then instance "2" (same), then the
-  full apply (0 added / 7 changed: 6 per-instance alarms and the dashboard). A new `terraform plan`
-  reports no changes.
-- CloudFront GET `/health` returns 200. HTTP redirects with 301 to HTTPS.
-- `tests/samples/phishing.eml` via `/api/scan`: 49 rules, verdict phishing, risk critical, score 46.
-- Logs Insights: no `ERROR` events since the update. Both instances log `application_startup`
-  with version 1.1.0, PostgreSQL backend and cache on. All 10 alarms are OK.
-
-Initial deployment (image `1.1.0`, `sha256:e7f439a71c1b8d8926b2e0b1ecd4ad16969ddbe9d5e989c2f1d4debe8f2f7cc0`;
-instances since replaced), done and verified:
+Done and verified:
 - Stage A (ECR) and the image push.
 - Stage B: 58 of 59 resources on the first apply. The dashboard was rejected (a `flatten()` bug
   in one widget), fixed, and applied alone.
