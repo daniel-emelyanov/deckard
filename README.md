@@ -4,6 +4,12 @@
 
 # Deckard: rule-based phishing email detector
 
+I named this project after Rick Deckard, the protagonist of Philip K. Dick’s Do Androids Dream of Electric Sheep? In the
+novel, Deckard looks for subtle clues to identify androids that pass as human. I saw a parallel in phishing detection.
+A convincing email can look like it came from someone you trust, and the clues can be easy to miss, like a reply address
+that points to a different domain or a link whose destination differs from its label.
+Deckard checks for those clues and shows you what it found.
+
 Deckard scans an email file (`.eml` with headers, or `.txt` with only the body), runs 48
 deterministic rules in six analyzers, and prints whether the email is likely phishing together
 with the indicators it found. A small web UI uploads a file, shows the result and keeps a scan history.
